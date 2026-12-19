@@ -71,14 +71,14 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array, nod
 		var o: Array = objects[i]
 		var pos := Vector2(o[2], o[3])
 		if FELL_TIME.has(o[0]) and nodes[i] != null:
-			_add("fell", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"species": o[0], "node": nodes[i], "base": pos})
+			_add("fell", TREE_NAMES[o[0]], pos + Vector2(0, 14), {"species": o[0], "node": nodes[i], "base": pos})
 		if o[0] == "debris":
 			_add("search", "Wrackteil", pos + Vector2(0, 6), {"scrap": 2,
 				"line": "Ein Stück Schiff. Es war mal wichtig. Jetzt ist es Barrikade."})
 		elif o[0] in HIDE_FLORA:
 			_add("hide", "Dickicht", pos + Vector2(0, -2), {"mode": "plants"})
 		elif CLIMB.has(o[0]):
-			_add("climb", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"slip": CLIMB[o[0]], "base": pos, "node": nodes[i]})
+			_add("climb", TREE_NAMES[o[0]], pos + Vector2(0, 14), {"slip": CLIMB[o[0]], "base": pos, "node": nodes[i]})
 	# --- openings
 	_add("barricade", "Luke", Vector2(992, 699), {"id": "hatch", "cost": 3,
 		"rect": Rect2(976, 704, 32, 14), "tex": "res://art/barricade_hatch.png",
@@ -104,7 +104,7 @@ func _add(kind: String, label: String, pos: Vector2, data: Dictionary) -> void:
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	if not busy.is_empty():
-		if player.global_position.distance_to(busy_from) > 3.0:
+		if player.velocity.length() > 5.0:
 			Game.say("Abgebrochen. Konzentration ist auch eine Ressource.")
 			_end_busy()
 		else:
