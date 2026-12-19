@@ -860,7 +860,17 @@ def write_map_data(walls, objs, lamps, spawn):
     objs = sorted(objs, key=lambda o: o[3])
     for (t, v, x, y) in objs:
         lines.append('\t["%s", %d, %d, %d],' % (t, v, x, y))
-    lines += ["]", "", "## Emergency lamps: [x, y, flicker]", "const LAMPS := ["]
+    lines += ["]", "", "## Flora species: key -> [frame_w, frame_h, base_pad, collider (radius | Vector2 | null)]", "const FLORA := {"]
+    from flora import SPECIES
+    for (key, name, fn, (fw, fh), pad, col) in SPECIES:
+        if col is None:
+            cs = "null"
+        elif isinstance(col, tuple):
+            cs = "Vector2(%g, %g)" % col
+        else:
+            cs = "%.1f" % col
+        lines.append('\t"%s": [%d, %d, %d, %s],' % (key, fw, fh, pad, cs))
+    lines += ["}", "", "## Emergency lamps: [x, y, flicker]", "const LAMPS := ["]
     for (x, y, f) in lamps:
         lines.append("\t[%d, %d, %s]," % (x, y, "true" if f else "false"))
     lines += ["]", ""]

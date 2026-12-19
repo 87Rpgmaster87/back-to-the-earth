@@ -7,8 +7,11 @@ const HudScript := preload("res://scripts/hud.gd")
 
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
-const LAMP_TEX := preload("res://art/lamp.png")
-const WALLS_TEX := preload("res://art/walls.png")
+const ROOF_TEX := preload("res://art/ship_roof.png")
+const INTERIOR_TEX := preload("res://art/ship_interior.png")
+const ROOF_POS := Vector2(832, 536)
+const INTERIOR_POS := Vector2(840, 556)
+const HD_SCALE := 0.25
 ## Light masks: 1 = floor (receives shadows), 2 = walls/props/characters (lit, never shadowed)
 const MASK_FLOOR := 1
 const MASK_SOLID := 2
@@ -17,16 +20,10 @@ const MASK_SHIP := 4
 
 ## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
 var PROPS := {
-	"tree": [preload("res://art/trees.png"), 3, 6, 9.0, Vector2(12, 6)],
-	"palm": [preload("res://art/palms.png"), 3, 6, 5.0, Vector2(6, 4)],
-	"bush": [preload("res://art/bushes.png"), 3, 4, null, null],
-	"leafy": [preload("res://art/leafy.png"), 3, 4, null, null],
-	"fern": [preload("res://art/ferns.png"), 3, 3, null, null],
-	"rock": [preload("res://art/rocks.png"), 2, 4, Vector2(22, 10), Vector2(20, 8)],
 	"debris": [preload("res://art/debris.png"), 3, 4, Vector2(26, 10), Vector2(22, 6)],
-	"crate": [preload("res://art/crate.png"), 1, 3, Vector2(26, 16), Vector2(24, 14)],
-	"console": [preload("res://art/console.png"), 1, 4, Vector2(28, 14), Vector2(26, 12)],
 }
+var roof: Sprite2D
+var roof_alpha := 1.0
 
 const DAY_LENGTH := 240.0  # seconds for a full day in the prototype
 ## [t, ambient colour]
@@ -66,11 +63,15 @@ func _ready() -> void:
 	ground.centered = false
 	add_child(ground)
 
-	var walls_overlay := Sprite2D.new()
-	walls_overlay.texture = WALLS_TEX
-	walls_overlay.centered = false
-	walls_overlay.light_mask = MASK_SOLID | MASK_SHIP
-	add_child(walls_overlay)
+	# ship interior (M87's paint-over, 4x resolution)
+	var interior := Sprite2D.new()
+	interior.texture = INTERIOR_TEX
+	interior.centered = false
+	interior.position = INTERIOR_POS
+	interior.scale = Vector2(HD_SCALE, HD_SCALE)
+	interior.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	interior.light_mask = MASK_FLOOR | MASK_SHIP
+	add_child(interior)
 
 	var decals := Node2D.new()
 	add_child(decals)
@@ -83,6 +84,14 @@ func _ready() -> void:
 	_build_bounds()
 	for o in MapData.OBJECTS:
 		_spawn_prop(o[0], o[1], Vector2(o[2], o[3]))
+	# roof: y-sorted at the ship's bottom edge, fades out while the player is inside
+	roof = Sprite2D.new()
+	roof.texture = ROOF_TEX
+	roof.centered = false
+	roof.position = Vector2(ROOF_POS.x, 716)
+	roof.offset = Vector2(0, ROOF_POS.y - 716)
+	roof.light_mask = MASK_SOLID
+	world.add_child(roof)
 	for l in MapData.LAMPS:
 		_spawn_lamp(decals, Vector2(l[0], l[1]), l[2])
 
@@ -155,7 +164,20 @@ func _build_bounds() -> void:
 
 
 func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
-	var def: Array = PROPS[type]
+	var def: Array
+	if PROPS.has(type):
+		def = PROPS[type]
+	elif MapData.FLORA.has(type):
+		var f: Array = MapData.FLORA[type]
+		var col = f[3]
+		var occ = null
+		if col is float:
+			occ = Vector2(col * 1.2, col * 0.6)
+		elif col is Vector2:
+			occ = (col as Vector2) * 0.9
+		def = [load("res://art/flora_%s.png" % type), 3, f[2], col, occ]
+	else:
+		return
 	var tex: Texture2D = def[0]
 	var hframes: int = def[1]
 	var pad: int = def[2]
@@ -196,11 +218,6 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 
 
 func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
-	var spr := Sprite2D.new()
-	spr.texture = LAMP_TEX
-	spr.position = pos
-	spr.light_mask = MASK_SOLID | MASK_SHIP
-	parent.add_child(spr)
 	var light := PointLight2D.new()
 	light.texture = RADIAL
 	light.texture_scale = 0.85
@@ -220,6 +237,9 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_update_cycle(delta)
+	var target := 0.0 if inside_hull(player.global_position) else 1.0
+	roof_alpha = move_toward(roof_alpha, target, delta * 3.0)
+	roof.modulate.a = roof_alpha
 	for l in lamps:
 		if l.get_meta("flicker"):
 			var b: float = l.get_meta("base")
@@ -246,6 +266,20 @@ func _update_cycle(delta: float) -> void:
 	elif was_night and not night:
 		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
 	was_night = night
+
+
+static func hull_profile(x: float) -> float:
+	if x >= 846.0 and x < 900.0:
+		return 76.0 * pow(sin((x - 846.0) / 54.0 * PI / 2.0), 0.6)
+	if x >= 900.0 and x < 1080.0:
+		return 76.0
+	if x >= 1080.0 and x <= 1210.0:
+		return 76.0 * pow(maxf(cos((x - 1080.0) / 130.0 * PI / 2.0), 0.0), 0.7)
+	return 0.0
+
+
+static func inside_hull(p: Vector2) -> bool:
+	return absf(p.y - 640.0) <= hull_profile(p.x) - 2.0
 
 
 func ambient_for(t: float) -> Color:
@@ -287,7 +321,7 @@ func _check_areas() -> void:
 				seen_areas[area_name] = true
 				Game.say(AREA_LINES.get(area_name, area_name))
 	if was_inside and not inside and not seen_areas.has("draussen"):
-		if not MapData.SHIP_RECT.has_point(p):
+		if not inside_hull(p):
 			seen_areas["draussen"] = true
 			Game.say("Draußen. Die Luft ist atembar. Die Geräusche nicht.")
 	was_inside = inside
@@ -301,10 +335,10 @@ func _run_shots() -> void:
 		dir = "user://shots"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var shots := [
-		["1_tag_wrack", 0.20, false, MapData.SPAWN, Vector2.LEFT],
-		["2_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
-		["3_nacht_ohne_lampe", 0.70, false, Vector2(1000, 650), Vector2.DOWN],
-		["4_nacht_lampe_wrack", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
+		["1_tag_aussen", 0.20, false, Vector2(1150, 770), Vector2.LEFT],
+		["2_tag_innen", 0.20, false, Vector2(1000, 650), Vector2.DOWN],
+		["3_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
+		["4_nacht_lampe_innen", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
 		["5_nacht_lampe_dschungel", 0.70, true, Vector2(975, 800), Vector2.DOWN],
 	]
 	for s in shots:
@@ -315,6 +349,7 @@ func _run_shots() -> void:
 		for i in 3:
 			await get_tree().process_frame
 		player.camera.reset_smoothing()
+		roof_alpha = 0.0 if inside_hull(player.global_position) else 1.0
 		for i in 20:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()

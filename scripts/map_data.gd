@@ -1691,6 +1691,35 @@ const OBJECTS := [
 	["splitleaf", 1, 687, 1275],
 ]
 
+## Flora species: key -> [frame_w, frame_h, base_pad, collider (radius | Vector2 | null)]
+const FLORA := {
+	"tree": [96, 112, 6, 9.0],
+	"palm": [96, 112, 6, 5.0],
+	"treefern": [72, 88, 5, 4.0],
+	"stilt": [88, 112, 6, 10.0],
+	"bamboo": [56, 104, 5, Vector2(40, 10)],
+	"fig": [96, 112, 5, 10.0],
+	"bush": [56, 40, 4, null],
+	"leafy": [64, 72, 4, null],
+	"fern": [56, 44, 4, null],
+	"elephant": [64, 56, 4, null],
+	"heliconia": [48, 64, 4, null],
+	"bromeliad": [40, 32, 5, null],
+	"pitcher": [44, 40, 4, null],
+	"fungus": [48, 48, 5, null],
+	"horsetail": [36, 60, 4, null],
+	"orchid": [52, 40, 4, null],
+	"boulder": [48, 36, 4, Vector2(34, 12)],
+	"log": [88, 36, 6, Vector2(70, 12)],
+	"grass": [44, 40, 4, null],
+	"pods": [48, 48, 4, null],
+	"spores": [36, 64, 4, null],
+	"splitleaf": [60, 52, 4, null],
+	"stump": [44, 40, 4, Vector2(24, 10)],
+	"creeper": [64, 32, 0, null],
+	"liana": [56, 72, 0, null],
+}
+
 ## Emergency lamps: [x, y, flicker]
 const LAMPS := [
 	[1079, 582, false],

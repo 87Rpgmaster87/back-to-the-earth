@@ -6,6 +6,7 @@ const SHEET := preload("res://art/player.png")
 const CONE := preload("res://art/light_cone.png")
 const RADIAL := preload("res://art/light_radial.png")
 const DIRS := ["down", "up", "side"]
+const FRAME := 128
 
 var facing := Vector2.DOWN
 var lamp_on := false
@@ -37,7 +38,9 @@ func _ready() -> void:
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = frames
 	sprite.centered = false
-	sprite.offset = Vector2(-16, -30)
+	sprite.offset = Vector2(-64, -120)   # 128px HD frames, feet at y=120
+	sprite.scale = Vector2(0.25, 0.25)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.light_mask = 2 | 4
 	add_child(sprite)
 	sprite.play("idle_down")
@@ -85,7 +88,7 @@ func set_camera_limits(size: Vector2) -> void:
 func _frame(row: int, col: int) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = SHEET
-	t.region = Rect2(col * 32, row * 32, 32, 32)
+	t.region = Rect2(col * FRAME, row * FRAME, FRAME, FRAME)
 	return t
 
 
