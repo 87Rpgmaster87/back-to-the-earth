@@ -1,0 +1,203 @@
+"""Ship exterior (roof) – top-down hull of the crashed scout, overgrown.
+
+gen_roof() -> (RGBA array, (ox, oy)) – world offset of the image.
+"""
+import math
+import random
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from gen_art import hx, BAYER4
+
+OX, OY = 832, 552
+RW, RH = 352, 176
+
+HULL = ["#15181a", "#1f2427", "#2a3034", "#353c40", "#41494d", "#4e575b", "#5c6569", "#6c7578"]
+PAINT = ["#3a372e", "#4a463a", "#5a5546", "#6a6453"]       # faded hull paint
+RUSTC = ["#2e2219", "#3e2d20", "#4e3a28"]
+GLASS = ["#0f1517", "#16201f", "#1f2c2c", "#2c3d3c", "#46595a"]
+VINE = ["#142218", "#1c3020", "#2a4630", "#3b5f40"]
+
+
+def _dist(mask, n=40):
+    d = np.zeros(mask.shape, np.float32)
+    cur = mask.copy()
+    for i in range(n):
+        d += cur
+        e = cur.copy()
+        e[1:, :] &= cur[:-1, :]
+        e[:-1, :] &= cur[1:, :]
+        e[:, 1:] &= cur[:, :-1]
+        e[:, :-1] &= cur[:, 1:]
+        cur = e
+        if not cur.any():
+            break
+    return d
+
+
+def _poly(points):
+    im = Image.new("L", (RW, RH), 0)
+    ImageDraw.Draw(im).polygon([(x - OX, y - OY) for x, y in points], fill=255)
+    return np.asarray(im) > 0
+
+
+def gen_roof():
+    rng = random.Random(77)
+    # --- silhouette (world coords)
+    body = _poly([(904, 572), (1092, 572), (1104, 580), (1104, 700), (1092, 708), (904, 708), (896, 700), (896, 580)])
+    nose = _poly([(1088, 596), (1130, 598), (1160, 610), (1178, 628), (1184, 640), (1178, 652), (1160, 670), (1130, 682), (1088, 684)])
+    rear = _poly([(860, 596), (912, 592), (912, 688), (860, 684), (852, 676), (852, 604)])
+    wing_t = _poly([(980, 574), (1040, 574), (1060, 556), (1010, 556)])
+    wing_b = _poly([(980, 706), (1040, 706), (1060, 724), (1010, 724)])
+    noz1 = _poly([(852, 604), (852, 628), (836, 632), (834, 600)])
+    noz2 = _poly([(852, 652), (852, 676), (834, 680), (836, 648)])
+    mask = body | nose | rear | wing_t | wing_b
+    h_noz = noz1 | noz2
+
+    d = _dist(mask)
+    yy, xx = np.mgrid[0:RH, 0:RW].astype(np.float32)
+    # rounded hull: brightness rises with distance to edge, light from top-left
+    v = np.clip(d / 34.0, 0, 1) ** 0.55
+    # light direction bias using gradient of distance
+    gy, gx = np.gradient(d)
+    lit = np.clip(0.5 + (-gx * 0.35 - gy * 0.45), 0, 1)
+    v = np.clip(v * 0.8 + lit * 0.25 - 0.08, 0, 1)
+    rs = np.random.default_rng(3)
+    grain = rs.random((RH, RW)).astype(np.float32)
+    th = np.tile(BAYER4, (RH // 4 + 1, RW // 4 + 1))[:RH, :RW]
+    idx = np.clip((v * (len(HULL) - 1) + th - 0.5 + (grain - 0.5) * 0.25).round(), 0, len(HULL) - 1).astype(int)
+    img = np.zeros((RH, RW, 4), np.uint8)
+    img[mask] = np.array([hx(c) for c in HULL], np.uint8)[idx][mask]
+
+    def wx(x):
+        return int(x - OX)
+
+    def wy(y):
+        return int(y - OY)
+
+    # --- livery: two faded dark-red stripes
+    for sy in (wy(626), wy(654)):
+        band = mask & (np.abs(yy - sy) < 2.5) & (xx > wx(880)) & (xx < wx(1118))
+        pidx = np.clip((v * 2 + th - 0.5).round(), 0, 2).astype(int)
+        img[band] = np.array([hx(c) for c in ["#3a2420", "#4a2e27", "#5a3a30"]], np.uint8)[pidx][band]
+    # --- panel seams
+    seam = np.zeros_like(mask)
+    for x in range(wx(904), wx(1100), 32):
+        seam[:, x] = True
+    for i, x in enumerate(range(wx(904), wx(1100), 32)):
+        for y in ((wy(604), wy(676)) if i % 2 else (wy(612), wy(668))):
+            seam[y, x:x + 32] = True
+    seam &= mask & (d > 2)
+    img[seam] = hx(HULL[1])
+    hl = np.roll(seam, 1, axis=1) & mask & ~seam
+    img[hl & (v > 0.3)] = hx(HULL[6])
+    # rivets
+    for x in range(wx(904) + 4, wx(1100), 12):
+        for y in (wy(596), wy(684)):
+            if mask[y, x]:
+                img[y, x] = hx(HULL[7])
+    # dorsal spine
+    sp = mask & (np.abs(yy - wy(640)) <= 3) & (xx > wx(880)) & (xx < wx(1120))
+    img[sp] = hx(HULL[5])
+    img[mask & (np.abs(yy - wy(637)) < 0.6) & (xx > wx(880)) & (xx < wx(1120))] = hx(HULL[7])
+    img[mask & (np.abs(yy - wy(643)) < 0.6) & (xx > wx(880)) & (xx < wx(1120))] = hx(HULL[2])
+    # stencil marking (faded ochre chevrons)
+    for i in range(4):
+        x0 = wx(1010) + i * 6
+        for k in range(4):
+            for yy0 in (wy(612) + k, wy(668) - k):
+                img[yy0, x0 + k:x0 + k + 2] = hx("#6a5a35")
+    # --- cockpit glass
+    glass = _poly([(1122, 612), (1150, 618), (1168, 632), (1172, 640), (1168, 648), (1150, 662), (1122, 668), (1130, 640)])
+    gd = _dist(glass, 12)
+    gidx = np.clip((gd / 5).round(), 0, 3).astype(int)
+    img[glass] = np.array([hx(c) for c in GLASS], np.uint8)[gidx][glass]
+    # glass glints + crack
+    for (x, y) in [(1140, 622), (1141, 622), (1142, 623), (1152, 628)]:
+        img[wy(y), wx(x)] = hx(GLASS[4])
+    for t in range(18):
+        x, y = 1150 - t * 0.8, 636 + t * 0.9 + math.sin(t) * 1.2
+        if glass[wy(y), wx(x)]:
+            img[wy(y), wx(x)] = hx("#5a6a68")
+    # frame
+    gedge = glass & ~np.roll(glass, 1, 0) | glass & ~np.roll(glass, -1, 0) | glass & ~np.roll(glass, 1, 1) | glass & ~np.roll(glass, -1, 1)
+    img[gedge] = hx(HULL[1])
+    # --- engine nozzles
+    nd = _dist(h_noz, 10)
+    img[h_noz] = np.array([hx(c) for c in ["#1a1c1d", "#2b2f31", "#3a3f42", "#2b2f31", "#15171a"]], np.uint8)[np.clip(nd.astype(int), 0, 4)][h_noz]
+    for cy in (616, 664):
+        for y in range(cy - 7, cy + 8):
+            img[wy(y), wx(834):wx(838)] = hx("#0c0d0e")
+    # scorch near engines
+    scn = np.asarray(Image.fromarray((rs.random((RH // 6 + 2, RW // 6 + 2)) * 255).astype(np.uint8)).resize((RW // 6 * 6 + 12, RH // 6 * 6 + 12), Image.BICUBIC), np.float32)[:RH, :RW] / 255
+    heat = np.clip((wx(912) - xx) / 50.0, 0, 1)
+    sc = mask & ((scn * 0.6 + heat * 0.8 + (th - 0.5) * 0.15) > 0.9)
+    img[sc] = hx("#1f1d1a")
+    sc2 = mask & ((scn * 0.6 + heat * 0.8 + (th - 0.5) * 0.15) > 1.1)
+    img[sc2] = hx("#151413")
+    # sensor dome + vents + antenna
+    dome = ((xx - wx(1062)) ** 2 + (yy - wy(640)) ** 2) < 81
+    img[dome] = hx(GLASS[2])
+    img[dome & (((xx - wx(1059)) ** 2 + (yy - wy(637)) ** 2) < 6)] = hx(GLASS[4])
+    ring = dome ^ (((xx - wx(1062)) ** 2 + (yy - wy(640)) ** 2) < 49)
+    img[ring] = hx(HULL[1])
+    for (vx, vy) in [(930, 606), (930, 666)]:
+        for k in range(5):
+            img[wy(vy) + k * 2, wx(vx):wx(vx) + 14] = hx(HULL[0])
+            img[wy(vy) + k * 2 + 1, wx(vx):wx(vx) + 14] = hx(HULL[5])
+    for t in range(16):
+        x, y = 1080 + t, 600 - t
+        img[wy(y), wx(x)] = hx(HULL[6])
+    img[wy(584) - 1:wy(584) + 1, wx(1096) - 1:wx(1096) + 1] = hx("#6a3a2a")
+    # --- hatch outline (bottom) + breach (top)
+    for x in range(wx(974), wx(1010)):
+        img[wy(700), x] = hx(HULL[0])
+        img[wy(706), x] = hx(HULL[0])
+    for y in range(wy(700), wy(707)):
+        img[y, wx(974)] = hx(HULL[0])
+        img[y, wx(1009)] = hx(HULL[0])
+    br = _poly([(942, 570), (970, 570), (966, 584), (958, 590), (948, 586)])
+    img[br] = hx("#08090a")
+    bre = br & ~np.roll(br, 1, 0) | br & ~np.roll(br, -1, 1) | br & ~np.roll(br, 1, 1)
+    img[bre] = hx(HULL[6])
+    # --- rust streaks
+    for _ in range(22):
+        x, y = rng.randint(wx(900), wx(1100)), rng.randint(wy(580), wy(700))
+        ln = rng.randint(4, 14)
+        for k in range(ln):
+            if mask[y + k if y + k < RH else y, x]:
+                img[min(RH - 1, y + k), x] = hx(rng.choice(RUSTC))
+    # --- overgrowth: moss patches, vines, fallen leaves
+    moss_n = np.asarray(Image.fromarray((rs.random((RH // 8 + 2, RW // 8 + 2)) * 255).astype(np.uint8)).resize((RW // 8 * 8 + 16, RH // 8 * 8 + 16), Image.BICUBIC), np.float32)[:RH, :RW] / 255
+    edge_w = np.clip(1 - d / 14.0, 0, 1)
+    moss = mask & ((moss_n * 0.8 + edge_w * 0.5 + (th - 0.5) * 0.2) > 0.95)
+    img[moss] = np.array([hx(c) for c in VINE], np.uint8)[np.clip((moss_n * 4).astype(int), 0, 3)][moss]
+    for _ in range(30):
+        x, y = rng.randint(0, RW - 1), rng.randint(0, RH - 1)
+        if not mask[y, x]:
+            continue
+        for step in range(rng.randint(15, 50)):
+            x = min(RW - 2, max(1, x + rng.choice([-1, 0, 1, 1])))
+            y = min(RH - 2, max(1, y + rng.choice([-1, 0, 1])))
+            if mask[y, x]:
+                img[y, x] = hx(VINE[2])
+                if rng.random() < 0.3:
+                    img[y, x + 1] = hx(VINE[3])
+                    img[y + 1, x] = hx(VINE[0])
+    for _ in range(90):
+        x, y = rng.randint(1, RW - 4), rng.randint(1, RH - 3)
+        if mask[y, x] and mask[y, x + 2]:
+            col = hx(rng.choice(["#3d4a2c", "#4a4a2c", "#54482f", "#2f4430"]))
+            img[y, x:x + 3] = col
+            img[y + 1, x + 1] = col
+    # --- outline
+    a = img[:, :, 3] > 0
+    o = np.zeros_like(a)
+    o[1:, :] |= a[:-1, :]
+    o[:-1, :] |= a[1:, :]
+    o[:, 1:] |= a[:, :-1]
+    o[:, :-1] |= a[:, 1:]
+    o &= ~a
+    img[o] = hx("#0d0f10")
+    return img, (OX, OY)

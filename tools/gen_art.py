@@ -122,74 +122,97 @@ class Canvas:
 
 
 def player_frame(direction, frame):
-    """32x32 survivor in a worn ochre EVA suit. direction: down|up|side(right)."""
+    """32x32 'Jäger' – bone-plated jungle armour, teal visor (after M87's concept).
+    direction: down|up|side(right)."""
     c = Canvas(32, 32)
-    c.part(1, "#4a3e28", "#7d6a43", "#9c8758")   # suit
-    c.part(2, "#2a2620", "#3d3830", "#524b40")   # boots / gloves
-    c.part(3, "#5e5c55", "#87857a", "#a8a597")   # helmet shell
-    c.part(4, "#172126", "#24343b", "#3d5560")   # visor
-    c.part(5, "#2f3233", "#474b4c", "#5f6465")   # backpack / tanks
-    c.part(6, "#3a3122", "#54472f", "#665739")   # belt / straps
-    c.part(7, "#6b3d2a", "#7f4a33", "#93583c")   # faded red shoulder patch
+    c.part(1, "#22241a", "#33352a", "#45473a")   # dark olive undersuit
+    c.part(2, "#6e6650", "#9a907a", "#bdb398")   # bone armour plates
+    c.part(3, "#1d1a16", "#2b2721", "#3a352d")   # boots / gloves
+    c.part(4, "#3c2a1e", "#5a4030", "#74563f")   # leather belts / pouches
+    c.part(5, "#1e4a48", "#2f6a66", "#4e948c")   # visor (muted teal)
+    c.part(6, "#3a3a2a", "#4e4e38", "#62624a")   # scarf / wraps
+    c.part(7, "#4a4e50", "#6a6f72", "#8c9294")   # knife blade
 
     walking = frame > 0
     phase = (frame - 1) % 4 if walking else -1
     bob = 1 if phase in (0, 2) else 0
-    # legs: phase 0 -> left forward, 2 -> right forward
     l_lift = 2 if phase == 0 else 0
     r_lift = 2 if phase == 2 else 0
     arm_l = -1 if phase == 2 else (1 if phase == 0 else 0)
     arm_r = -arm_l
+    b = bob
 
     if direction in ("down", "up"):
-        c.rect(1, 12, 21 + bob, 14, 27 - l_lift)
-        c.rect(2, 12, 27 - l_lift, 14, 28 - l_lift)
-        c.rect(1, 17, 21 + bob, 19, 27 - r_lift)
-        c.rect(2, 17, 27 - r_lift, 19, 28 - r_lift)
-        c.rect(1, 10, 13 + bob, 21, 22 + bob)  # torso
-        c.rect(6, 10, 21 + bob, 21, 21 + bob)  # belt
-        c.rect(1, 8, 14 + bob + arm_l, 9, 20 + bob + arm_l)
-        c.rect(2, 8, 21 + bob + arm_l, 9, 21 + bob + arm_l)
-        c.rect(1, 22, 14 + bob + arm_r, 23, 20 + bob + arm_r)
-        c.rect(2, 22, 21 + bob + arm_r, 23, 21 + bob + arm_r)
-        if direction == "up":
-            c.rect(5, 11, 13 + bob, 20, 20 + bob)  # backpack
-            c.rect(5, 12, 12 + bob, 14, 12 + bob)
-            c.rect(5, 17, 12 + bob, 19, 12 + bob)
-            c.ellipse(3, 15.5, 8.5 + bob, 5.6, 5.4)
-            c.rect(6, 15, 14 + bob, 16, 19 + bob)
+        for (x0, lift) in ((12, l_lift), (17, r_lift)):
+            c.rect(1, x0, 21 + b, x0 + 2, 27 - lift)
+            c.rect(2, x0, 23 + b - (1 if lift else 0), x0 + 2, 23 + b - (1 if lift else 0))  # knee
+            c.rect(2, x0, 25 - lift, x0 + 2, 26 - lift)                         # shin plate
+            c.rect(3, x0, 27 - lift, x0 + 2, 28 - lift)
+        c.rect(1, 10, 13 + b, 21, 21 + b)            # torso
+        for (x0, off) in ((8, arm_l), (22, arm_r)):
+            c.rect(1, x0, 15 + b + off, x0 + 1, 20 + b + off)
+            c.rect(2, x0, 18 + b + off, x0 + 1, 19 + b + off)                   # bracer
+            c.rect(3, x0, 21 + b + off, x0 + 1, 21 + b + off)
+        c.rect(2, 8, 13 + b, 10, 14 + b)             # shoulder pads
+        c.rect(2, 21, 13 + b, 23, 14 + b)
+        if direction == "down":
+            c.rect(2, 13, 14 + b, 18, 16 + b)        # chest plate
+            c.rect(4, 11, 13 + b, 11, 18 + b)        # harness straps
+            c.rect(4, 20, 13 + b, 20, 18 + b)
+            c.rect(4, 10, 19 + b, 21, 20 + b)        # belt
+            c.rect(4, 11, 20 + b, 12, 21 + b)        # pouches
+            c.rect(4, 19, 20 + b, 20, 21 + b)
+            c.rect(2, 15, 21 + b, 16, 22 + b)        # front tabard plate
+            c.rect(6, 12, 11 + b, 19, 12 + b)        # scarf
+            c.ellipse(2, 15.5, 7.5 + b, 4.8, 4.6)    # helmet
+            c.rect(6, 13, 10 + b, 18, 11 + b)        # face wrap
+            c.rect(5, 11, 6 + b, 20, 8 + b)          # visor band
+            c.px(13, 6 + b, "#7ab8b0")
+            c.px(16, 7 + b, "#4e948c")
+            c.px(18, 6 + b, "#7ab8b0")
+            c.px(15, 11 + b, "#4e4e38")
         else:
-            c.rect(6, 12, 14 + bob, 12, 20 + bob)  # straps
-            c.rect(6, 19, 14 + bob, 19, 20 + bob)
-            c.rect(7, 10, 14 + bob, 10, 15 + bob)
-            c.ellipse(3, 15.5, 8.5 + bob, 5.6, 5.4)
-            c.ellipse(4, 15.5, 9.5 + bob, 3.8, 2.6)
-            c.px(13, 8 + bob, "#6d8790")
-            c.px(14, 8 + bob, "#56707a")
-            c.px(18, 11 + bob, "#3d5560")
-            # chest light (off – muted amber)
-            c.px(15, 16 + bob, "#8a6a3a")
-            c.px(16, 16 + bob, "#8a6a3a")
+            c.rect(6, 12, 13 + b, 19, 17 + b)        # wrapped back
+            for i in range(6):                       # diagonal strap
+                c.rect(4, 11 + i * 2, 18 + b - i, 12 + i * 2, 18 + b - i)
+            c.rect(4, 10, 19 + b, 21, 19 + b)        # belt
+            c.rect(7, 13, 18 + b, 20, 18 + b)        # knife
+            c.rect(4, 11, 18 + b, 12, 18 + b)
+            c.rect(2, 12, 20 + b, 14, 23 + b)        # armoured skirt plates
+            c.rect(2, 17, 20 + b, 19, 23 + b)
+            c.rect(6, 12, 11 + b, 19, 12 + b)
+            c.ellipse(2, 15.5, 7.5 + b, 4.8, 4.6)
+            c.px(15, 4 + b, "#6e6650")
+            c.px(15, 6 + b, "#6e6650")
+            c.px(15, 8 + b, "#6e6650")
     else:  # side, facing right
-        # back leg then front leg
         back_off = {0: -2, 1: 0, 2: 2, 3: 0}.get(phase, 0)
-        c.rect(1, 14 - back_off, 21 + bob, 16 - back_off, 27)
-        c.rect(2, 14 - back_off, 27, 17 - back_off, 28)
-        c.rect(1, 15 + back_off, 21 + bob, 17 + back_off, 27)
-        c.rect(2, 15 + back_off, 27, 18 + back_off, 28)
-        c.rect(5, 10, 13 + bob, 12, 21 + bob)  # backpack
-        c.rect(1, 13, 13 + bob, 19, 22 + bob)  # torso
-        c.rect(6, 13, 21 + bob, 19, 21 + bob)
-        c.ellipse(3, 16, 8.5 + bob, 5.4, 5.4)
-        c.rect(4, 18, 7 + bob, 21, 11 + bob)  # visor
-        c.px(19, 7 + bob, "#6d8790")
-        c.px(18, 8 + bob, "#56707a")
+        for (x0, sgn, pid_knee) in ((14, -1, 2), (15, 1, 2)):
+            xo = x0 + sgn * back_off
+            c.rect(1, xo, 21 + b, xo + 2, 27)
+            c.rect(2, xo + 2, 23 + b, xo + 3, 23 + b)
+            c.rect(2, xo + 1, 25, xo + 2, 26)
+            c.rect(3, xo, 27, xo + 3, 28)
+        c.rect(1, 12, 13 + b, 19, 21 + b)            # torso
+        c.rect(2, 18, 14 + b, 19, 16 + b)            # chest plate edge
+        c.rect(4, 11, 15 + b, 12, 20 + b)            # back pouches
+        c.rect(4, 12, 19 + b, 19, 20 + b)            # belt
+        c.rect(2, 11, 20 + b, 12, 23 + b)            # rear tabard plates
+        c.rect(2, 18, 21 + b, 18, 22 + b)            # front tabard
+        c.rect(6, 14, 11 + b, 19, 12 + b)            # scarf
+        c.ellipse(2, 16, 7.5 + b, 4.7, 4.6)          # helmet
+        c.rect(6, 17, 10 + b, 19, 11 + b)            # face wrap
+        c.rect(5, 18, 6 + b, 21, 8 + b)              # visor
+        c.px(20, 6 + b, "#7ab8b0")
         sw = {0: 2, 1: 0, 2: -2, 3: 0}.get(phase, 0)
-        c.rect(1, 15 + sw // 2, 14 + bob, 17 + sw // 2, 20 + bob)  # arm
-        c.rect(2, 15 + sw // 2, 21 + bob, 17 + sw // 2, 21 + bob)
-        c.rect(7, 15, 14 + bob, 16, 14 + bob)
+        c.rect(2, 14, 13 + b, 16, 14 + b)            # shoulder pad
+        c.rect(1, 15 + sw // 2, 15 + b, 16 + sw // 2, 20 + b)   # arm
+        c.rect(2, 15 + sw // 2, 18 + b, 16 + sw // 2, 19 + b)
+        c.rect(3, 15 + sw // 2, 21 + b, 16 + sw // 2, 21 + b)
     img = c.render()
-    # soft ground shadow
+    # weathering: grime specks on bone plates
+    n = np.random.default_rng(direction.__len__() * 7 + frame).random((32, 32))
+    img[(c.lab == 2) & (n > 0.9)] = hx("#7a6e56")
     sh = np.zeros_like(img)
     for y in range(27, 32):
         for x in range(32):
@@ -197,6 +220,7 @@ def player_frame(direction, frame):
                 sh[y, x] = (10, 8, 6, 90)
     a = img[:, :, 3:4] > 0
     return np.where(a, img, sh)
+
 
 
 def gen_player():
@@ -659,19 +683,31 @@ def gen_ground(walls):
         m = region_any & (((xx - cx) ** 2 + (yy - cy) ** 2) < (r + n2 * 22 + (th - 0.5) * 10) ** 2)
         img = np.where(m[..., None], moss, img)
 
-    # ---- walls
+    # ---- walls: ribbed hull frames with pipes
     for (a, b, c_, d) in walls:
+        horiz = (c_ - a) >= (d - b)
         img[b:d, a:c_] = WALL[2]
-        img[b:d, a:a + 1] = WALL[3]
-        img[b:b + 1, a:c_] = WALL[4]
-        img[b:d, c_ - 1:c_] = WALL[1]
-        img[d - 1:d, a:c_] = WALL[0]
-        if c_ - a > d - b:
-            for x in range(a + 10, c_ - 2, 20):
-                img[b + 3:d - 3, x] = WALL[1]
+        for k in range(0, max(c_ - a, d - b), 8):        # ribs
+            if horiz:
+                img[b:d, a + k:a + k + 2] = WALL[3]
+                img[b:d, min(c_ - 1, a + k + 2)] = WALL[1]
+            else:
+                img[b + k:b + k + 2, a:c_] = WALL[3]
+                img[min(d - 1, b + k + 2), a:c_] = WALL[1]
+        if horiz:                                         # pipe + cable along the wall
+            mid = b + (d - b) // 2
+            img[mid - 2:mid, a:c_] = hx("#4e5a5c")
+            img[mid - 2, a:c_] = hx("#6e7b7d")
+            img[mid + 2, a:c_] = hx("#5a3e2a")
         else:
-            for y in range(b + 10, d - 2, 20):
-                img[y, a + 3:c_ - 3] = WALL[1]
+            mid = a + (c_ - a) // 2
+            img[b:d, mid - 2:mid] = hx("#4e5a5c")
+            img[b:d, mid - 2] = hx("#6e7b7d")
+            img[b:d, mid + 2] = hx("#5a3e2a")
+        img[b:d, a] = WALL[0]
+        img[b:d, c_ - 1] = WALL[0]
+        img[b, a:c_] = WALL[4]
+        img[d - 1, a:c_] = WALL[0]
     # jagged breach
     rng = random.Random(9)
     for x in range(BREACH[0] - 2, BREACH[1] + 2, 3):
@@ -721,36 +757,53 @@ def scatter_objects(walls, rng):
     def in_clearing(x, y, extra=0):
         return (x - cx) ** 2 / 1.6 + (y - cy) ** 2 < (cr + extra) ** 2 / 1.6
 
-    # big trees + palms everywhere except trails/clearing
+    big = [("tree", 5), ("palm", 3), ("fig", 2), ("stilt", 2), ("treefern", 3), ("bamboo", 1)]
+    big_keys = [k for k, w in big for _ in range(w)]
     for _ in range(9000):
         x, y = rng.uniform(16, PW - 16), rng.uniform(40, PH - 6)
         if in_clearing(x, y) or inside_wreck(x, y, 40) or trail_dist(x, y) < 38:
             continue
         if clear_of(x, y, 24, occ):
-            kind = "palm" if rng.random() < 0.35 else "tree"
-            objs.append((kind, rng.randrange(3), int(x), int(y)))
+            objs.append((rng.choice(big_keys), rng.randrange(3), int(x), int(y)))
             occ.append((x, y, 24))
-    # a couple of palms leaning over the clearing edge
-    for (x, y) in [(860, 520), (1180, 560), (1160, 760), (840, 760)]:
-        objs.append(("palm", rng.randrange(3), x, y))
+    for (x, y, k) in [(860, 520, "palm"), (1190, 560, "treefern"), (1160, 770, "palm"), (840, 760, "fig")]:
+        objs.append((k, rng.randrange(3), x, y))
+    # mid-size solids
+    for k, n in (("boulder", 60), ("log", 40), ("stump", 50)):
+        for _ in range(n * 10):
+            if n <= 0:
+                break
+            x, y = rng.uniform(40, PW - 40), rng.uniform(40, PH - 10)
+            if in_clearing(x, y, 30) or inside_wreck(x, y, 40) or trail_dist(x, y) < 42:
+                continue
+            if clear_of(x, y, 30, occ):
+                objs.append((k, rng.randrange(3), int(x), int(y)))
+                occ.append((x, y, 26))
+                n -= 1
     soft = []
-    # dense undergrowth: bushes, big leaves, ferns (walk-through)
-    for kind, n, r, trail_min in [("bush", 3000, 20, 22), ("leafy", 2500, 18, 20), ("fern", 4000, 12, 14)]:
-        for _ in range(n):
-            x, y = rng.uniform(10, PW - 10), rng.uniform(20, PH - 4)
-            if inside_wreck(x, y, 18) or trail_dist(x, y) < trail_min:
-                continue
-            if in_clearing(x, y, -40) and rng.random() < 0.8:
-                continue
-            if clear_of(x, y, r, soft) and clear_of(x, y, 8, occ):
-                objs.append((kind, rng.randrange(3), int(x), int(y)))
-                soft.append((x, y, r))
+    under = [("bush", 6, 20), ("leafy", 4, 18), ("fern", 7, 14), ("elephant", 4, 20), ("heliconia", 3, 14),
+             ("bromeliad", 3, 10), ("pitcher", 2, 12), ("fungus", 2, 14), ("horsetail", 3, 10), ("orchid", 3, 16),
+             ("grass", 5, 14), ("pods", 2, 14), ("spores", 2, 10), ("splitleaf", 4, 18), ("creeper", 4, 18)]
+    under_keys = [(k, r) for k, w, r in under for _ in range(w)]
+    for _ in range(16000):
+        k, r = rng.choice(under_keys)
+        x, y = rng.uniform(10, PW - 10), rng.uniform(20, PH - 4)
+        if inside_wreck(x, y, 18) or trail_dist(x, y) < r + 4:
+            continue
+        if in_clearing(x, y, -40) and rng.random() < 0.85:
+            continue
+        if clear_of(x, y, r, soft) and clear_of(x, y, 8, occ):
+            objs.append((k, rng.randrange(3), int(x), int(y)))
+            soft.append((x, y, r))
+    # lianas hanging next to big trees
+    for (x, y, _) in occ[:: 7]:
+        objs.append(("liana", rng.randrange(3), int(x + rng.choice([-26, 26])), int(y - 30)))
     # ferns + leafy growing in the hull breach / around hatch
-    for (x, y, k) in [(950, 596, "fern"), (1012, 716, "fern"), (962, 724, "leafy"), (884, 640, "fern"), (1172, 690, "leafy"), (1180, 610, "bush")]:
+    for (x, y, k) in [(950, 596, "fern"), (1012, 716, "fern"), (962, 724, "leafy"), (884, 640, "fern"), (1172, 690, "elephant"), (1180, 610, "bush"), (1030, 720, "grass"), (900, 720, "creeper")]:
         objs.append((k, rng.randrange(3), x, y))
     # rocks + old debris in the clearing
-    for (x, y) in [(1100, 760), (890, 560), (1220, 650)]:
-        objs.append(("rock", rng.randrange(2), x, y))
+    for (x, y) in [(1100, 760), (890, 548), (1220, 650)]:
+        objs.append(("boulder", rng.randrange(3), x, y))
     for (x, y) in [(860, 700), (1150, 540)]:
         objs.append(("debris", rng.randrange(3), x, y))
     # interior props – cramped
@@ -805,11 +858,14 @@ def strip(fn, n, w, h, seed0):
 def main():
     os.makedirs(os.path.join(ROOT, "scripts"), exist_ok=True)
     sheet = gen_player()
-    save(strip(gen_tree, 3, 96, 112, 100), "trees.png")
-    save(strip(gen_palm, 3, 96, 112, 150), "palms.png")
-    save(strip(gen_bush, 3, 56, 40, 200), "bushes.png")
-    save(strip(gen_leafy, 3, 56, 48, 250), "leafy.png")
-    save(strip(gen_fern, 3, 40, 36, 300), "ferns.png")
+    from flora import SPECIES
+    for i, (key, name, fn, (fw, fh), pad, col) in enumerate(SPECIES):
+        save(strip(fn, 3, fw, fh, 1000 + i * 31), "flora_%s.png" % key)
+    from ship import gen_roof
+    roof, roof_pos = gen_roof()
+    save(roof, "ship_roof.png")
+    from alien import gen_dornlaeufer
+    save(gen_dornlaeufer(), "dornlaeufer.png")
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")
     save(strip(gen_debris, 3, 40, 28, 500), "debris.png")
     save(gen_crate(), "crate.png")
