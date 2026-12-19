@@ -1,0 +1,305 @@
+extends Node2D
+## Builds the M1 world: wreck + jungle, lights, day/night cycle, HUD.
+
+const MapData := preload("res://scripts/map_data.gd")
+const PlayerScript := preload("res://scripts/player.gd")
+const HudScript := preload("res://scripts/hud.gd")
+
+const GROUND := preload("res://art/ground.png")
+const RADIAL := preload("res://art/light_radial.png")
+const LAMP_TEX := preload("res://art/lamp.png")
+
+## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
+var PROPS := {
+	"tree": [preload("res://art/trees.png"), 3, 6, 7.0, Vector2(10, 6)],
+	"bush": [preload("res://art/bushes.png"), 3, 4, null, null],
+	"fern": [preload("res://art/ferns.png"), 3, 3, null, null],
+	"rock": [preload("res://art/rocks.png"), 2, 4, Vector2(22, 10), Vector2(20, 8)],
+	"debris": [preload("res://art/debris.png"), 3, 4, Vector2(26, 10), Vector2(22, 6)],
+	"crate": [preload("res://art/crate.png"), 1, 3, Vector2(26, 16), Vector2(24, 14)],
+	"console": [preload("res://art/console.png"), 1, 4, Vector2(28, 14), Vector2(26, 12)],
+}
+
+const DAY_LENGTH := 240.0  # seconds for a full day in the prototype
+## [t, ambient colour]
+const AMBIENT_KEYS := [
+	[0.00, Color(0.80, 0.78, 0.71)],
+	[0.40, Color(0.80, 0.78, 0.71)],
+	[0.46, Color(0.47, 0.36, 0.33)],
+	[0.52, Color(0.035, 0.04, 0.05)],
+	[0.90, Color(0.035, 0.04, 0.05)],
+	[0.95, Color(0.42, 0.37, 0.38)],
+	[1.00, Color(0.80, 0.78, 0.71)],
+]
+
+var player: CharacterBody2D
+var hud: CanvasLayer
+var ambient: CanvasModulate
+var world: Node2D
+var lamps: Array[PointLight2D] = []
+var freeze_time := false
+var was_night := false
+var seen_areas := {}
+var was_inside := true
+var area_timer := 0.0
+
+const AREA_LINES := {
+	"Cockpit": "Cockpit. Navigation tot. Der Kaffee auch.",
+	"Frachtraum": "Frachtraum. Die Hälfte der Vorräte liegt draußen. Verteilt.",
+	"Quartiere": "Quartiere. Jemand hat das Bett gemacht. Vor dem Absturz.",
+	"Antrieb": "Antrieb. Riecht nach verbranntem Geld.",
+}
+
+
+func _ready() -> void:
+	Game.time_of_day = 0.36
+
+	var ground := Sprite2D.new()
+	ground.texture = GROUND
+	ground.centered = false
+	add_child(ground)
+
+	var decals := Node2D.new()
+	add_child(decals)
+
+	world = Node2D.new()
+	world.y_sort_enabled = true
+	add_child(world)
+
+	_build_walls()
+	_build_bounds()
+	for o in MapData.OBJECTS:
+		_spawn_prop(o[0], o[1], Vector2(o[2], o[3]))
+	for l in MapData.LAMPS:
+		_spawn_lamp(decals, Vector2(l[0], l[1]), l[2])
+
+	player = PlayerScript.new()
+	player.position = MapData.SPAWN
+	world.add_child(player)
+	player.set_camera_limits(MapData.MAP_SIZE)
+
+	ambient = CanvasModulate.new()
+	add_child(ambient)
+
+	hud = HudScript.new()
+	add_child(hud)
+	hud.lamp_pressed.connect(player.toggle_lamp)
+	hud.cycle_pressed.connect(skip_phase)
+
+	_update_cycle(0.0)
+	if "--shots" in OS.get_cmdline_user_args():
+		_run_shots()
+	else:
+		_intro()
+
+
+func _intro() -> void:
+	await get_tree().create_timer(1.0).timeout
+	Game.say("Notsystem: Absturz überlebt. Glückwunsch. Das war der leichte Teil.")
+	await get_tree().create_timer(5.0).timeout
+	Game.say("Es wird dunkel. Die Lampe hilft beim Sehen. Und beim Gesehenwerden.")
+
+
+# ------------------------------------------------------------------ world
+func _occluder(size: Vector2, centre: Vector2) -> LightOccluder2D:
+	var occ := LightOccluder2D.new()
+	var poly := OccluderPolygon2D.new()
+	var h := size / 2.0
+	poly.polygon = PackedVector2Array([
+		centre + Vector2(-h.x, -h.y), centre + Vector2(h.x, -h.y),
+		centre + Vector2(h.x, h.y), centre + Vector2(-h.x, h.y)])
+	poly.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE
+	occ.occluder = poly
+	return occ
+
+
+func _build_walls() -> void:
+	for r: Rect2 in MapData.WALLS:
+		var body := StaticBody2D.new()
+		body.position = r.position
+		var cs := CollisionShape2D.new()
+		var shape := RectangleShape2D.new()
+		shape.size = r.size
+		cs.shape = shape
+		cs.position = r.size / 2.0
+		body.add_child(cs)
+		body.add_child(_occluder(r.size, r.size / 2.0))
+		add_child(body)
+
+
+func _build_bounds() -> void:
+	var s: Vector2 = MapData.MAP_SIZE
+	var rects := [Rect2(-64, -64, s.x + 128, 64), Rect2(-64, s.y, s.x + 128, 64),
+		Rect2(-64, 0, 64, s.y), Rect2(s.x, 0, 64, s.y)]
+	for r: Rect2 in rects:
+		var body := StaticBody2D.new()
+		var cs := CollisionShape2D.new()
+		var shape := RectangleShape2D.new()
+		shape.size = r.size
+		cs.shape = shape
+		cs.position = r.position + r.size / 2.0
+		body.add_child(cs)
+		add_child(body)
+
+
+func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
+	var def: Array = PROPS[type]
+	var tex: Texture2D = def[0]
+	var hframes: int = def[1]
+	var pad: int = def[2]
+	var holder: Node2D
+	if def[3] == null:
+		holder = Node2D.new()
+	else:
+		var body := StaticBody2D.new()
+		var cs := CollisionShape2D.new()
+		if def[3] is float:
+			var c := CircleShape2D.new()
+			c.radius = def[3]
+			cs.shape = c
+		else:
+			var rs := RectangleShape2D.new()
+			rs.size = def[3]
+			cs.shape = rs
+			cs.position = Vector2(0, -rs.size.y / 2.0 + 2.0)
+		body.add_child(cs)
+		holder = body
+	holder.position = pos
+	var spr := Sprite2D.new()
+	spr.texture = tex
+	spr.hframes = hframes
+	spr.frame = variant % hframes
+	spr.centered = false
+	var fw := tex.get_width() / float(hframes)
+	var fh := tex.get_height()
+	spr.offset = Vector2(roundf(-fw / 2.0), -fh + pad)
+	holder.add_child(spr)
+	if def[4] != null:
+		var osz: Vector2 = def[4]
+		holder.add_child(_occluder(osz, Vector2(0, -osz.y / 2.0 + 2.0)))
+	world.add_child(holder)
+
+
+func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
+	var spr := Sprite2D.new()
+	spr.texture = LAMP_TEX
+	spr.position = pos
+	parent.add_child(spr)
+	var light := PointLight2D.new()
+	light.texture = RADIAL
+	light.texture_scale = 0.85
+	light.color = Color(0.86, 0.58, 0.30)
+	light.energy = 0.85
+	light.shadow_enabled = true
+	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
+	light.position = pos
+	light.set_meta("flicker", flicker)
+	light.set_meta("base", 0.85)
+	parent.add_child(light)
+	lamps.append(light)
+
+
+# ------------------------------------------------------------------ loop
+func _process(delta: float) -> void:
+	_update_cycle(delta)
+	for l in lamps:
+		if l.get_meta("flicker"):
+			var b: float = l.get_meta("base")
+			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
+	area_timer -= delta
+	if area_timer <= 0.0:
+		area_timer = 0.25
+		_check_areas()
+
+
+func _update_cycle(delta: float) -> void:
+	if not freeze_time:
+		var before := Game.time_of_day
+		Game.time_of_day = fmod(Game.time_of_day + delta / DAY_LENGTH, 1.0)
+		if Game.time_of_day < before:
+			Game.day += 1
+	var t := Game.time_of_day
+	ambient.color = ambient_for(t)
+	var darkness := 1.0 - clampf((ambient.color.v - 0.04) / 0.7, 0.0, 1.0)
+	player.set_darkness(darkness)
+	var night := t >= 0.5 and t < 0.92
+	if night and not was_night:
+		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
+	elif was_night and not night:
+		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
+	was_night = night
+
+
+func ambient_for(t: float) -> Color:
+	for i in range(AMBIENT_KEYS.size() - 1):
+		var a: Array = AMBIENT_KEYS[i]
+		var b: Array = AMBIENT_KEYS[i + 1]
+		if t >= a[0] and t <= b[0]:
+			var k: float = (t - a[0]) / maxf(b[0] - a[0], 0.0001)
+			return (a[1] as Color).lerp(b[1], k)
+	return AMBIENT_KEYS[0][1]
+
+
+func skip_phase() -> void:
+	var t := Game.time_of_day
+	if t < 0.40 or t >= 0.95:
+		Game.time_of_day = 0.43   # -> dusk
+	elif t < 0.52:
+		Game.time_of_day = 0.53   # -> night
+	else:
+		Game.time_of_day = 0.93   # -> dawn
+	if Game.time_of_day < t:
+		Game.day += 1
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_cycle"):
+		skip_phase()
+
+
+func _check_areas() -> void:
+	var p := player.global_position
+	var inside := false
+	for a in MapData.AREAS:
+		var r: Rect2 = a[1]
+		if r.has_point(p):
+			inside = true
+			var area_name: String = a[0]
+			if not seen_areas.has(area_name):
+				seen_areas[area_name] = true
+				Game.say(AREA_LINES.get(area_name, area_name))
+	if was_inside and not inside and not seen_areas.has("draussen"):
+		if not Rect2(256, 480, 912, 320).has_point(p):
+			seen_areas["draussen"] = true
+			Game.say("Draußen. Die Luft ist atembar. Die Geräusche nicht.")
+	was_inside = inside
+
+
+# ------------------------------------------------------------------ CI screenshots
+func _run_shots() -> void:
+	freeze_time = true
+	var dir := OS.get_environment("SHOT_DIR")
+	if dir == "":
+		dir = "user://shots"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var shots := [
+		["1_tag_wrack", 0.20, false, MapData.SPAWN, Vector2.LEFT],
+		["2_daemmerung_dschungel", 0.46, false, Vector2(1330, 700), Vector2.RIGHT],
+		["3_nacht_ohne_lampe", 0.70, false, Vector2(640, 660), Vector2.DOWN],
+		["4_nacht_lampe_wrack", 0.70, true, Vector2(640, 660), Vector2.LEFT],
+		["5_nacht_lampe_dschungel", 0.70, true, Vector2(1330, 700), Vector2.RIGHT],
+	]
+	for s in shots:
+		Game.time_of_day = s[1]
+		player.global_position = s[3]
+		player.snap_facing(s[4])
+		player.set_lamp(s[2])
+		for i in 3:
+			await get_tree().process_frame
+		player.camera.reset_smoothing()
+		for i in 20:
+			await get_tree().process_frame
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(dir.path_join(s[0] + ".png"))
+		print("shot saved: ", s[0])
+	get_tree().quit()

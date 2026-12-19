@@ -1,0 +1,95 @@
+name: Build & Deploy (Web)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.5.1
+  GODOT_TAG: 4.5.1-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_TAG }}
+
+      - name: Download Godot + export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_TAG}
+          curl -sSfL -o godot.zip "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip"
+          curl -sSfL -o templates.tpz "$base/Godot_v${GODOT_TAG}_export_templates.tpz"
+          unzip -q godot.zip && mv Godot_v${GODOT_TAG}_linux.x86_64 godot && rm godot.zip
+
+      - name: Install templates
+        run: |
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          cd ~/godot && unzip -qo templates.tpz -d tpl && cp -r tpl/templates/* "$dest/"
+          echo "$HOME/godot" >> $GITHUB_PATH
+
+      - name: Import project
+        run: godot --headless --import 2>&1 | tail -20 || true
+
+      - name: Script check (headless run)
+        run: |
+          godot --headless --quit-after 240 2>&1 | tee run.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Failed to load script" run.log; then
+            echo "::error::Script errors found"; exit 1
+          fi
+
+      - name: Screenshots (software GL)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          mkdir -p shots
+          SHOT_DIR=$PWD/shots timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --rendering-driver opengl3 --resolution 1280x720 -- --shots 2>&1 | tail -30
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          godot --headless --export-release "Web" build/web/index.html 2>&1 | tail -30
+          test -f build/web/index.html && ls -la build/web
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

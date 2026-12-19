@@ -1,0 +1,40 @@
+extends Node
+## Global state + signals (autoload "Game").
+
+signal message(text: String)
+signal lamp_changed(on: bool)
+
+## Virtual-stick direction, written by the HUD, read by the player.
+var stick_vector := Vector2.ZERO
+## 0..1 over a full day; set by Main.
+var time_of_day := 0.0
+var day := 1
+
+
+func _ready() -> void:
+	_add_action("move_left", [KEY_A, KEY_LEFT])
+	_add_action("move_right", [KEY_D, KEY_RIGHT])
+	_add_action("move_up", [KEY_W, KEY_UP])
+	_add_action("move_down", [KEY_S, KEY_DOWN])
+	_add_action("toggle_lamp", [KEY_F, KEY_SPACE])
+	_add_action("toggle_cycle", [KEY_N])
+
+
+func _add_action(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func say(text: String) -> void:
+	message.emit(text)
+
+
+func clock_text() -> String:
+	var hours := fmod(6.0 + time_of_day * 24.0, 24.0)
+	var h := int(hours)
+	var m := int((hours - h) * 60.0)
+	return "Tag %d · %02d:%02d" % [day, h, m]
