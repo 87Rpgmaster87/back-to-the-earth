@@ -19,6 +19,9 @@ var btn_full: Button
 var btn_action: TextureButton
 var prompt_label: Label
 var scrap_label: Label
+var health_label: Label
+var death_panel: ColorRect
+var death_label: Label
 var bar_bg: ColorRect
 var bar_fill: ColorRect
 var clock_label: Label
@@ -85,6 +88,19 @@ func _ready() -> void:
 	bar_bg.visible = false
 	set_prompt("", false)
 	Game.scrap_changed.connect(func(n: int) -> void: scrap_label.text = "Schrott: %d" % n)
+	health_label = _label(9, TEXT_COL)
+	_on_health(Game.health)
+	Game.health_changed.connect(_on_health)
+	death_panel = ColorRect.new()
+	death_panel.color = Color(0.03, 0.02, 0.02, 0.0)
+	death_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	death_panel.visible = false
+	root.add_child(death_panel)
+	death_label = _label(14, Color("b5584a"))
+	death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	death_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	death_label.visible = false
 
 	Game.message.connect(show_message)
 	Game.lamp_changed.connect(_on_lamp)
@@ -134,6 +150,12 @@ func _layout() -> void:
 	prompt_label.size = Vector2(240, 14)
 	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
 	scrap_label.position = Vector2(10, 36)
+	health_label.position = Vector2(10, 50)
+	if death_panel:
+		death_panel.position = Vector2.ZERO
+		death_panel.size = vp
+		death_label.position = Vector2(vp.x * 0.15, vp.y * 0.3)
+		death_label.size = Vector2(vp.x * 0.7, vp.y * 0.4)
 	clock_label.position = Vector2(10, 8)
 	lamp_label.position = Vector2(10, 22)
 	msg_label.position = Vector2(vp.x * 0.2, vp.y - 54)
@@ -180,6 +202,19 @@ func _release_stick() -> void:
 func _on_lamp(on: bool) -> void:
 	lamp_label.text = "LAMPE AN – du bist sichtbar" if on else ""
 	btn_lamp.modulate = Color(1.0, 0.9, 0.7, 1.0) if on else Color(1, 1, 1, 0.8)
+
+
+func _on_health(hp: int) -> void:
+	health_label.text = "Gesundheit: %d" % hp + ("  · blutet" if Game.bleeding else "")
+	health_label.add_theme_color_override("font_color", WARN_COL if hp < 40 else TEXT_COL)
+
+
+func show_death(reason: String) -> void:
+	death_panel.visible = true
+	death_label.visible = true
+	death_label.text = "%s\n\nTot ist tot. Neuer Versuch, neues Glück." % reason
+	var tw := create_tween()
+	tw.tween_property(death_panel, "color:a", 0.85, 1.5)
 
 
 func set_prompt(text: String, enabled: bool) -> void:

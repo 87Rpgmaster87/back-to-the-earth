@@ -4,6 +4,8 @@ extends Node
 signal message(text: String)
 signal lamp_changed(on: bool)
 signal scrap_changed(amount: int)
+signal health_changed(hp: int)
+signal died(reason: String)
 
 ## Virtual-stick direction, written by the HUD, read by the player.
 var stick_vector := Vector2.ZERO
@@ -14,6 +16,10 @@ var day := 1
 var scrap := 0
 ## True while hiding (read by alien AI in M2).
 var player_hidden := false
+var health := 100
+## Fresh wound: blood attracts aliens (M2).
+var bleeding := false
+var dead := false
 
 
 func _ready() -> void:
@@ -49,3 +55,23 @@ func clock_text() -> String:
 func add_scrap(n: int) -> void:
 	scrap = maxi(scrap + n, 0)
 	scrap_changed.emit(scrap)
+
+
+func hurt(n: int, reason: String) -> void:
+	if dead:
+		return
+	health = maxi(health - n, 0)
+	bleeding = true
+	health_changed.emit(health)
+	if health == 0:
+		dead = true
+		died.emit(reason)
+
+
+func reset_run() -> void:
+	scrap = 0
+	health = 100
+	bleeding = false
+	dead = false
+	player_hidden = false
+	day = 1

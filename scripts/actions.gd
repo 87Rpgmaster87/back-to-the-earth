@@ -9,6 +9,9 @@ const MASK_SOLID := 2
 const MASK_SHIP := 4
 const REACH := 20.0
 const HIDE_FLORA := ["bush", "fern", "elephant", "leafy"]
+## climbable trees -> chance to slip on the way up
+const CLIMB := {"tree": 0.2, "fig": 0.15, "stilt": 0.25, "palm": 0.4}
+const TREE_NAMES := {"tree": "Baum", "fig": "Würgefeige", "stilt": "Stelzenbaum", "palm": "Palme"}
 
 var main: Node2D
 var player: CharacterBody2D
@@ -21,6 +24,8 @@ var busy_from := Vector2.ZERO
 var hidden_in: Dictionary = {}
 var barricades := {}           # id -> StaticBody2D
 var last_prompt := "?"
+var scan_t := 0.0
+var rng := RandomNumberGenerator.new()
 
 
 func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> void:
@@ -44,7 +49,7 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> 
 		"line": "Ein Blech. Der Rest ist festgerostet. Wie meine Laune."})
 	_add("search", "Schrank", Vector2(918, 687), {"scrap": 0,
 		"line": "Leer. Jemand war schneller. Oder ordentlicher."})
-	_add("hide", "Spind", Vector2(905, 618), {"full": true})
+	_add("hide", "Spind", Vector2(905, 618), {"mode": "full"})
 	# --- outside: wreck debris = scrap, dense plants = hiding spots
 	for o in objects:
 		var pos := Vector2(o[2], o[3])
@@ -52,7 +57,9 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> 
 			_add("search", "Wrackteil", pos + Vector2(0, 6), {"scrap": 2,
 				"line": "Ein Stück Schiff. Es war mal wichtig. Jetzt ist es Barrikade."})
 		elif o[0] in HIDE_FLORA:
-			_add("hide", "Dickicht", pos + Vector2(0, -2), {"full": false})
+			_add("hide", "Dickicht", pos + Vector2(0, -2), {"mode": "plants"})
+		elif CLIMB.has(o[0]):
+			_add("climb", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"slip": CLIMB[o[0]], "base": pos})
 	# --- openings
 	_add("barricade", "Luke", Vector2(992, 699), {"id": "hatch", "cost": 3,
 		"rect": Rect2(976, 704, 32, 14), "tex": "res://art/barricade_hatch.png",
@@ -60,6 +67,10 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> 
 	_add("barricade", "Riss", Vector2(980, 587), {"id": "breach", "cost": 5,
 		"rect": Rect2(946, 562, 68, 14), "tex": "res://art/barricade_breach.png",
 		"tex_pos": Vector2(946, 560), "inside": Vector2(980, 590)})
+
+
+func _ready() -> void:
+	rng.randomize()
 
 
 func _add(kind: String, label: String, pos: Vector2, data: Dictionary) -> void:
@@ -84,12 +95,15 @@ func _process(delta: float) -> void:
 				var s: Dictionary = busy["spot"]
 				_end_busy()
 				_finish(s)
-	_update_target()
+	scan_t -= delta
+	if scan_t <= 0.0 or not busy.is_empty():
+		scan_t = 0.1
+		_update_target()
 
 
 func _update_target() -> void:
 	if not hidden_in.is_empty():
-		_set_prompt("Rauskommen", true)
+		_set_prompt("Runterklettern" if hidden_in["kind"] == "climb" else "Rauskommen", true)
 		return
 	var best: Dictionary = {}
 	var best_d := REACH
@@ -99,6 +113,8 @@ func _update_target() -> void:
 		if d < best_d:
 			best_d = d
 			best = s
+	if best.is_empty() and not main.inside_hull(p) and not Game.dead:
+		best = {"kind": "leaves", "label": "Laub", "pos": p, "done": false, "mode": "leaves"}
 	current = best
 	if best.is_empty():
 		_set_prompt("", false)
@@ -111,6 +127,10 @@ func _update_target() -> void:
 			ok = not best["done"]
 		"hide":
 			txt = "Verstecken: %s" % best["label"]
+		"leaves":
+			txt = "Mit Laub bedecken"
+		"climb":
+			txt = "Klettern: %s (%d %% Absturz)" % [best["label"], int(float(best["slip"]) * 100.0)]
 		"barricade":
 			if barricades.has(best["id"]):
 				txt = "%s öffnen (+%d Schrott)" % [best["label"], int(best["cost"]) - 1]
@@ -135,6 +155,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func activate() -> void:
+	if Game.dead:
+		return
 	if not hidden_in.is_empty():
 		unhide()
 		return
@@ -149,6 +171,10 @@ func activate() -> void:
 			_start(s, 1.4)
 		"hide":
 			hide_at(s)
+		"leaves":
+			_start(s, 2.5)
+		"climb":
+			_start(s, 2.0)
 		"barricade":
 			if barricades.has(s["id"]):
 				_start(s, 1.5)
@@ -176,6 +202,13 @@ func _finish(s: Dictionary) -> void:
 			s["done"] = true
 			Game.add_scrap(int(s["scrap"]))
 			Game.say(s["line"])
+		"leaves":
+			hide_at(s)
+		"climb":
+			if rng.randf() < float(s["slip"]):
+				slip(s)
+			else:
+				hide_at(s)
 		"barricade":
 			if barricades.has(s["id"]):
 				open_barricade(s)
@@ -183,20 +216,50 @@ func _finish(s: Dictionary) -> void:
 				build_barricade(s)
 
 
+func slip(s: Dictionary) -> void:
+	if rng.randf() < 0.06:
+		Game.say("Abgerutscht. Aus großer Höhe. Der Boden war nicht verhandlungsbereit.")
+		Game.hurt(999, "Vom %s gestürzt." % s["label"])
+		return
+	var dmg := rng.randi_range(15, 45)
+	Game.hurt(dmg, "Vom %s gestürzt." % s["label"])
+	if not Game.dead:
+		Game.say("Abgerutscht. -%d Gesundheit. Und du blutest. Das riecht man." % dmg)
+
 # ------------------------------------------------------------------ hiding
 func hide_at(s: Dictionary) -> void:
 	hidden_in = s
 	player.set_lamp(false)
-	player.set_hidden(true, s["full"], s["pos"])
+	var mode: String = s["mode"] if s.has("mode") else "plants"
+	if s["kind"] == "climb":
+		mode = "tree"
+	var at: Vector2 = s["pos"]
+	if mode == "tree":
+		at = (s["base"] as Vector2) + Vector2(0, -1)   # y-sorted behind the canopy
+	player.set_hidden(true, mode, at)
 	Game.player_hidden = true
-	Game.say("Versteckt. Nicht atmen. Na gut, leise atmen." if s["full"]
-		else "Im Dickicht. Hier riecht es nach nassem Hund. Hoffentlich nur danach.")
+	match mode:
+		"full":
+			Game.say("Versteckt. Nicht atmen. Na gut, leise atmen.")
+		"leaves":
+			Game.say("Unter Laub. Es krabbelt. Nicht drüber nachdenken.")
+		"tree":
+			Game.say("Oben. Gute Aussicht. Runter wird spannender.")
+		_:
+			Game.say("Im Dickicht. Hier riecht es nach nassem Hund. Hoffentlich nur danach.")
 
 
 func unhide() -> void:
+	var s := hidden_in
 	hidden_in = {}
-	player.set_hidden(false, false, Vector2.ZERO)
+	var back: Vector2 = s["pos"] if s["kind"] == "climb" else Vector2.ZERO
+	player.set_hidden(false, "", back)
 	Game.player_hidden = false
+	if s["kind"] == "climb" and rng.randf() < 0.08:
+		var dmg := rng.randi_range(8, 20)
+		Game.hurt(dmg, "Beim Runterklettern gestürzt.")
+		if not Game.dead:
+			Game.say("Die letzten Meter gesprungen. Unfreiwillig. -%d Gesundheit." % dmg)
 
 
 # ------------------------------------------------------------------ barricades

@@ -5,6 +5,7 @@ const MapData := preload("res://scripts/map_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
+const RobotScript := preload("res://scripts/robot.gd")
 
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
@@ -59,6 +60,7 @@ const AREA_LINES := {
 
 func _ready() -> void:
 	Game.time_of_day = 0.36
+	Game.reset_run()
 
 	var ground := Sprite2D.new()
 	ground.texture = GROUND
@@ -101,6 +103,10 @@ func _ready() -> void:
 	player.position = MapData.SPAWN
 	world.add_child(player)
 	player.set_camera_limits(MapData.MAP_SIZE)
+	var robot := RobotScript.new()
+	robot.target = player
+	robot.position = MapData.SPAWN + Vector2(12, 2)
+	world.add_child(robot)
 
 	ambient = CanvasModulate.new()
 	add_child(ambient)
@@ -116,6 +122,7 @@ func _ready() -> void:
 	actions.prompt_changed.connect(hud.set_prompt)
 	actions.progress_changed.connect(hud.set_progress)
 	hud.action_pressed.connect(actions.activate)
+	Game.died.connect(_on_died)
 
 	_update_cycle(0.0)
 	if "--shots" in OS.get_cmdline_user_args():
@@ -244,6 +251,16 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	lamps.append(light)
 
 
+func _on_died(reason: String) -> void:
+	player.set_lamp(false)
+	hud.show_death(reason)
+	if freeze_time:   # screenshot mode: no restart
+		return
+	await get_tree().create_timer(6.0).timeout
+	Game.reset_run()
+	get_tree().reload_current_scene()
+
+
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_update_cycle(delta)
@@ -354,6 +371,10 @@ func _run_shots() -> void:
 		["7_luke_barrikadiert", 0.20, false, Vector2(992, 680), Vector2.DOWN, "hatch"],
 		["8_daemmerung_versteckt_dickicht", 0.45, false, Vector2(0, 0), Vector2.DOWN, "hide"],
 		["9_riss_barrikadiert_nacht", 0.70, true, Vector2(980, 600), Vector2.UP, "breach"],
+		["10_tag_im_baum", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "tree"],
+		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
+		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
+		["13_tot", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "dead"],
 	]
 	for s in shots:
 		var extra: String = s[5] if s.size() > 5 else ""
@@ -374,6 +395,21 @@ func _run_shots() -> void:
 					if sp["kind"] == "barricade" and sp["id"] == extra:
 						actions.build_barricade(sp)
 				player.global_position = s[3]
+			"tree", "slip":
+				var tb: Dictionary = {}
+				for sp in actions.spots:
+					if sp["kind"] == "climb" and (tb.is_empty() or (sp["pos"] as Vector2).distance_to(s[3]) < (tb["pos"] as Vector2).distance_to(s[3])):
+						tb = sp
+				if extra == "tree":
+					actions.hide_at(tb)
+				else:
+					player.global_position = tb["pos"]
+					Game.hurt(31, "")
+					Game.say("Abgerutscht. -31 Gesundheit. Und du blutest. Das riecht man.")
+			"leaves":
+				actions.hide_at({"kind": "leaves", "label": "Laub", "pos": s[3], "mode": "leaves"})
+			"dead":
+				Game.hurt(999, "Von der Palme gestürzt.")
 			"hide":
 				var best: Dictionary = {}
 				for sp in actions.spots:

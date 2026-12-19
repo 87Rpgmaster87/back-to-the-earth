@@ -5,6 +5,7 @@ const SPEED := 74.0
 const SHEET := preload("res://art/player.png")
 const CONE := preload("res://art/light_cone.png")
 const RADIAL := preload("res://art/light_radial.png")
+const LEAVES := preload("res://art/leaf_pile.png")
 const DIRS := ["down", "up", "side"]
 const FRAME := 128
 
@@ -15,6 +16,7 @@ var lamp: PointLight2D
 var glow: PointLight2D
 var camera: Camera2D
 var is_hidden := false
+var leaf_pile: Sprite2D
 
 
 func _ready() -> void:
@@ -97,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if Game.stick_vector.length() > 0.15:
 		input = Game.stick_vector.limit_length(1.0)
-	if is_hidden:
+	if is_hidden or Game.dead:
 		input = Vector2.ZERO
 	velocity = input * SPEED
 	move_and_slide()
@@ -134,15 +136,33 @@ func toggle_lamp() -> void:
 	set_lamp(not lamp_on)
 
 
-## full = in a locker (invisible); otherwise crouched in plants (barely visible).
-func set_hidden(on: bool, full: bool, at: Vector2) -> void:
+## mode: "full" (locker, invisible), "plants" (crouched, barely visible),
+## "leaves" (under a leaf pile), "tree" (up in the canopy).
+func set_hidden(on: bool, mode: String, at: Vector2) -> void:
 	is_hidden = on
+	if leaf_pile == null:
+		leaf_pile = Sprite2D.new()
+		leaf_pile.texture = LEAVES
+		leaf_pile.offset = Vector2(0, -8)
+		leaf_pile.light_mask = 2
+		add_child(leaf_pile)
+	leaf_pile.visible = on and mode == "leaves"
+	sprite.offset = Vector2(-64, -120)
 	if on:
 		global_position = at
-		sprite.modulate = Color(0, 0, 0, 0) if full else Color(0.45, 0.5, 0.42, 0.45)
 		glow.energy = 0.0
+		match mode:
+			"full", "leaves":
+				sprite.modulate = Color(0, 0, 0, 0)
+			"tree":
+				sprite.offset = Vector2(-64, -190)
+				sprite.modulate = Color(0.55, 0.6, 0.5, 0.8)
+			_:
+				sprite.modulate = Color(0.45, 0.5, 0.42, 0.45)
 	else:
 		sprite.modulate = Color.WHITE
+		if at != Vector2.ZERO:
+			global_position = at
 
 
 func set_lamp(on: bool) -> void:

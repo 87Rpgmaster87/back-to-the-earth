@@ -553,6 +553,39 @@ def gen_ui():
     button(hand_icon, "ui_btn_action.png")
 
 
+def gen_leaf_pile(w=30, h=20, seed=11):
+    """Mound of fallen leaves the player hides under (1:1 world px)."""
+    rng = random.Random(seed)
+    img = np.zeros((h, w, 4), np.uint8)
+    cols = ["#2f3a22", "#3c4a2a", "#4d5a30", "#5e5a32", "#6b5530", "#4a3a24", "#55632f"]
+    cx, cy = w / 2, h - 5
+    for i in range(70):
+        x = cx + rng.uniform(-1, 1) * (w / 2 - 4)
+        top = cy - (h - 9) * math.sqrt(max(0.0, 1 - ((x - cx) / (w / 2 - 2)) ** 2))
+        y = rng.uniform(top, cy + 1) if i < 55 else rng.uniform(top, top + 3)
+        ang = rng.uniform(0, math.pi)
+        ln, wd = rng.uniform(2.5, 4.5), rng.uniform(1.0, 1.8)
+        col = np.array(hx(rng.choice(cols))[:3])
+        shade = 0.75 + 0.45 * (1 - (y / h))
+        for yy in range(int(y - 5), int(y + 6)):
+            for xx in range(int(x - 5), int(x + 6)):
+                if 0 <= xx < w and 0 <= yy < h:
+                    dx, dy = xx - x, yy - y
+                    u = dx * math.cos(ang) + dy * math.sin(ang)
+                    v = -dx * math.sin(ang) + dy * math.cos(ang)
+                    if (u / ln) ** 2 + (v / wd) ** 2 <= 1:
+                        c = col * shade * (1.12 if v < 0 else 0.85)
+                        img[yy, xx, :3] = np.clip(c, 0, 255)
+                        img[yy, xx, 3] = 255
+    a = img[:, :, 3] > 0
+    edge = np.zeros_like(a)
+    edge[1:, :] |= a[:-1, :] & ~a[1:, :]
+    edge[:, 1:] |= a[:, :-1] & ~a[:, 1:]
+    edge[:, :-1] |= a[:, 1:] & ~a[:, :-1]
+    img[edge] = (16, 14, 10, 255)
+    return img
+
+
 def gen_barricade(w, h=18, seed=3):
     """Scrap plates + crossbars, welded over a hull opening (drawn 1:1 world px)."""
     rng = random.Random(seed)
@@ -973,6 +1006,9 @@ def main():
     gen_lights()
     gen_ui()
     save(gen_barricade(36), "barricade_hatch.png")
+    save(gen_leaf_pile(), "leaf_pile.png")
+    from robot import gen_robot
+    save(gen_robot(), "robot.png")
     save(gen_barricade(68, seed=7), "barricade_breach.png")
 
     walls = wall_rects()
