@@ -30,6 +30,7 @@ var last_pos := Vector2.ZERO
 var think_t := 0.0
 var saw_player := false
 var sprite: Sprite2D
+var glow: Sprite2D
 var anim_t := 0.0
 var rng := RandomNumberGenerator.new()
 
@@ -52,6 +53,13 @@ func _ready() -> void:
 	sprite.offset = Vector2(0, -TEX.get_height() / 2.0 + 4)
 	sprite.light_mask = 2
 	add_child(sprite)
+	# night: violet spikes + teal accents glow like the plants
+	glow = Sprite2D.new()
+	glow.texture = preload("res://art/dornlaeufer_glow.png")
+	glow.offset = sprite.offset
+	glow.material = main.glow_mat
+	sprite.add_child(glow)
+	glow.scale = Vector2.ONE
 	Game.noise.connect(_on_noise)
 	_pick_roam()
 	last_pos = global_position
@@ -329,6 +337,7 @@ func _animate(delta: float) -> void:
 	anim_t += delta * (velocity.length() / 6.0 if moving else 1.2)
 	if absf(velocity.x) > 2.0:
 		sprite.flip_h = velocity.x < 0.0
+		glow.flip_h = sprite.flip_h
 	if state == "siege":
 		sprite.rotation = sin(anim_t * 9.0) * 0.06
 		sprite.position = Vector2(sin(anim_t * 18.0) * 1.5, 0)

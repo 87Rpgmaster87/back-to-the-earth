@@ -1013,6 +1013,8 @@ def main():
     else:
         from alien_hd import gen_dornlaeufer
         save(gen_dornlaeufer(), "dornlaeufer.png")
+    from alien_glow import build as build_alien_glow
+    build_alien_glow(os.path.join(ART, "dornlaeufer.png"), os.path.join(ART, "dornlaeufer_glow.png"))
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")
     save(strip(gen_debris, 3, 40, 28, 500), "debris.png")
     save(gen_crate(), "crate.png")
