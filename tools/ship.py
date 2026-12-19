@@ -227,3 +227,60 @@ def gen_roof():
     o &= ~a
     img[o] = hx("#0d0f10")
     return img, (OX, OY)
+
+
+# ---------------------------------------------------------------- shared hull geometry
+WALL_T = 5
+
+
+def hull_profile(xr):
+    prof = np.zeros_like(xr, dtype=np.float32)
+    r_rear = (xr >= 846) & (xr < 900)
+    prof[r_rear] = 76 * np.sin((xr[r_rear] - 846) / 54 * np.pi / 2) ** 0.6
+    mid = (xr >= 900) & (xr < 1080)
+    prof[mid] = 76
+    r_nose = (xr >= 1080) & (xr <= 1210)
+    prof[r_nose] = 76 * np.clip(np.cos((xr[r_nose] - 1080) / 130 * np.pi / 2), 0, 1) ** 0.7
+    return prof
+
+
+def hull_layout(w, h):
+    """World-size masks: hull, wall band, floor. Openings: hatch (bottom), breach (top),
+    bulkheads with doors between rear room / main room / cockpit."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    prof = hull_profile(xx)
+    hull = (np.abs(yy - 640) <= prof) & (prof > 0.5)
+    inner = (np.abs(yy - 640) <= prof - WALL_T) & (prof > WALL_T + 0.5)
+    # inner also needs horizontal inset at the rear/nose tips
+    inner &= (xx >= 846 + WALL_T + 2) & (xx <= 1210 - WALL_T - 6)
+    band = hull & ~inner
+    # bulkheads
+    for bx in (926, 1094):
+        bh = (xx >= bx) & (xx < bx + 4) & inner & ~((yy >= 624) & (yy < 656))
+        band |= bh
+    # openings
+    band &= ~((xx >= 976) & (xx < 1008) & (yy > 690))        # hatch
+    band &= ~((xx >= 944) & (xx < 968) & (yy < 590))         # breach
+    floor = hull & ~band
+    return hull, band, floor
+
+
+def band_rects(band, cell=4):
+    """Approximate the wall band with merged rectangles (for collision / occluders)."""
+    h, w = band.shape
+    rects = []
+    ys, xs = np.nonzero(band)
+    if len(xs) == 0:
+        return rects
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    for y in range(y0 - y0 % cell, y1, cell):
+        run = None
+        for x in range(x0 - x0 % cell, x1 + cell, cell):
+            blk = band[y:y + cell, x:x + cell]
+            full = blk.size > 0 and blk.mean() >= 0.5
+            if full and run is None:
+                run = x
+            elif not full and run is not None:
+                rects.append((run, y, x, y + cell))
+                run = None
+    return rects

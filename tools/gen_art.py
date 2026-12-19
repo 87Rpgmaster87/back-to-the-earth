@@ -551,9 +551,9 @@ PW, PH = MW * TILE, MH * TILE
 T = 8  # wall thickness
 
 # Small scout ship, crew of 4 barely fits. Rooms = floor rects (outer bounds).
-MAIN = (912, 576, 1104, 704)
-COCKPIT = (1088, 600, 1168, 680)
-REAR = (864, 600, 928, 680)
+MAIN = (926, 564, 1094, 716)
+COCKPIT = (1094, 572, 1210, 708)
+REAR = (846, 572, 926, 708)
 ROOMS = (REAR, MAIN, COCKPIT)
 HATCH = (976, 1008)    # bottom wall gap (main hatch)
 BREACH = (944, 968)    # top wall gap (hull breach)
@@ -568,18 +568,20 @@ TRAILS = [
 CLEARING = (1010, 640, 150)  # cx, cy, radius around ship
 
 
+_LAYOUT = None
+
+
+def ship_layout():
+    global _LAYOUT
+    if _LAYOUT is None:
+        from ship import hull_layout
+        _LAYOUT = hull_layout(PW, PH)
+    return _LAYOUT
+
+
 def wall_rects():
-    w = []
-    x0, y0, x1, y1 = MAIN
-    w += [(x0, y0, BREACH[0], y0 + T), (BREACH[1], y0, x1, y0 + T)]
-    w += [(x0, y1 - T, HATCH[0], y1), (HATCH[1], y1 - T, x1, y1)]
-    w += [(x0, y0 + T, x0 + T, 624), (x0, 656, x0 + T, y1 - T)]           # rear door
-    w += [(x1 - T, y0 + T, x1, 624), (x1 - T, 656, x1, y1 - T)]           # cockpit door
-    cx0, cy0, cx1, cy1 = COCKPIT
-    w += [(x1, cy0, cx1, cy0 + T), (x1, cy1 - T, cx1, cy1), (cx1 - T, cy0 + T, cx1, cy1 - T)]
-    rx0, ry0, rx1, ry1 = REAR
-    w += [(rx0, ry0, x0, ry0 + T), (rx0, ry1 - T, x0, ry1), (rx0, ry0 + T, rx0 + T, ry1 - T)]
-    return w
+    from ship import band_rects
+    return band_rects(ship_layout()[1])
 
 
 def inside_wreck(x, y, pad=0):
@@ -705,72 +707,50 @@ def gen_ground(walls):
             img[y, x:x + 4] = hx("#3a2f22")
             img[y + 1, x + 1:x + 4] = hx("#1a1510")
 
-    # ---- ship floor (old, overgrown)
+    # ---- ship floor (old, overgrown) – follows the hull contour
+    hull_m, band_m, floor_m = ship_layout()
     metal = np.array(METAL, np.uint8)
-    region_any = np.zeros((h, w), bool)
-    for (a, b, c_, d) in ROOMS:
-        region = (xx >= a) & (xx < c_) & (yy >= b) & (yy < d)
-        region_any |= region
-        v = np.clip(0.5 + (n1 - 0.5) * 0.7, 0, 1)
-        fl = metal[dither_ramp(v, METAL)]
-        img = np.where(region[..., None], fl, img)
-        img[region & (((xx - a) % 16 == 0) | ((yy - b) % 16 == 0))] = METAL[0]
-        img[region & (((xx - a) % 16 == 1) | ((yy - b) % 16 == 1))] = METAL[3]
+    region_any = floor_m
+    v = np.clip(0.5 + (n1 - 0.5) * 0.7, 0, 1)
+    fl = metal[dither_ramp(v, METAL)]
+    img = np.where(floor_m[..., None], fl, img)
+    img[floor_m & (((xx - 846) % 16 == 0) | ((yy - 640) % 16 == 0))] = METAL[0]
+    img[floor_m & (((xx - 846) % 16 == 1) | ((yy - 640) % 16 == 1))] = METAL[3]
     rust_v = fbm(w, h, 77, cells=(48, 16, 6))
     rust_m = region_any & ((rust_v + (th - 0.5) * 0.12) > 0.64)
     img = np.where(rust_m[..., None], np.array(RUST, np.uint8)[dither_ramp(np.clip((rust_v - 0.6) * 4, 0, 1), RUST)], img)
-    # moss crawling in through hatch + breach
-    for (cx, cy, r) in [(992, 700, 34), (956, 580, 26), (870, 640, 18)]:
-        m = region_any & (((xx - cx) ** 2 + (yy - cy) ** 2) < (r + n2 * 22 + (th - 0.5) * 10) ** 2)
+    for (cx_, cy_, r) in [(992, 706, 34), (956, 574, 26), (870, 640, 18)]:
+        m = region_any & (((xx - cx_) ** 2 + (yy - cy_) ** 2) < (r + n2 * 22 + (th - 0.5) * 10) ** 2)
         img = np.where(m[..., None], moss, img)
-
-    # ---- walls: slim hull frames – bevelled plate, conduit, rivets
-    for (a, b, c_, d) in walls:
-        horiz = (c_ - a) >= (d - b)
-        img[b:d, a:c_] = WALL[2]
-        if horiz:
-            img[b, a:c_] = WALL[4]
-            img[b + 1, a:c_] = WALL[3]
-            img[d - 2, a:c_] = WALL[1]
-            img[d - 1, a:c_] = WALL[0]
-            mid = b + (d - b) // 2
-            img[mid, a + 1:c_ - 1] = hx("#5c686a")         # conduit
-            for x in range(a + 3, c_ - 2, 12):
-                img[mid - 1:mid + 1, x:x + 2] = WALL[1]     # clamp
-                img[b + 2, x + 6] = WALL[4]                  # rivet
-        else:
-            img[b:d, a] = WALL[4]
-            img[b:d, a + 1] = WALL[3]
-            img[b:d, c_ - 2] = WALL[1]
-            img[b:d, c_ - 1] = WALL[0]
-            mid = a + (c_ - a) // 2
-            img[b + 1:d - 1, mid] = hx("#5c686a")
-            for y in range(b + 3, d - 2, 12):
-                img[y:y + 2, mid - 1:mid + 1] = WALL[1]
-                img[y + 6, a + 2] = WALL[4]
-    # floor edge shadow along inner wall faces
-    wallmask = np.zeros((h, w), bool)
-    for (a, b, c_, d) in walls:
-        wallmask[b:d, a:c_] = True
-    sh = region_any & ~wallmask & (np.roll(wallmask, 1, 0) | np.roll(wallmask, 2, 0))
+    # ---- curved hull wall: bevelled band (outer dark, inner light), conduit along it
+    from ship import hull_profile
+    prof = hull_profile(xx.astype(np.float32))
+    edge = prof - np.abs(yy - 640)                 # distance inside the hull edge
+    wall_col = np.array(WALL, np.uint8)
+    widx = np.clip(np.round(edge / 1.4), 0, 4).astype(int)
+    img = np.where(band_m[..., None], wall_col[widx], img)
+    img[band_m & (np.abs(edge - 2.5) < 0.5)] = hx("#5c686a")    # conduit
+    img[band_m & (np.abs(edge - 2.5) < 0.5) & (xx % 10 == 0)] = WALL[1]
+    # bulkheads (vertical)
+    bulk = band_m & (edge > 6)
+    img[bulk] = WALL[2]
+    img[bulk & ((xx == 926) | (xx == 1094))] = WALL[4]
+    img[bulk & ((xx == 929) | (xx == 1097))] = WALL[0]
+    # inner shadow on the floor next to walls
+    sh = floor_m & (np.roll(band_m, 1, 0) | np.roll(band_m, -1, 0) | np.roll(band_m, 2, 0))
     img[sh] = (img[sh].astype(np.int32) * 0.7).astype(np.uint8)
-    # jagged breach
-    rng = random.Random(9)
-    for x in range(BREACH[0] - 2, BREACH[1] + 2, 3):
-        for k in range(rng.randint(1, 6)):
-            img[MAIN[1] + T - 1 - k, x:x + 2] = WALL[rng.choice([1, 2, 3])]
-    # hatch frame (hazard stripes, faded)
-    for x in range(HATCH[0], HATCH[1], 6):
-        img[MAIN[3] - 4:MAIN[3] - 1, x:x + 3] = hx("#6a5a35")
-    # vines over walls (drawn later into the overlay too)
+    # hatch threshold (faded hazard stripes)
+    for x in range(976, 1008, 6):
+        img[710:713, x:x + 3] = hx("#6a5a35")
     return img
 
 
 def vine_overlay(walls, ground):
     """Walls + creeping vines / moss on top of hull (never shadowed)."""
+    band_m = ship_layout()[1]
     ov = np.zeros_like(ground)
-    for (a, b, c_, d) in walls:
-        ov[b:d, a:c_] = ground[b:d, a:c_]
+    ov[band_m] = ground[band_m]
+    walls = [r for r in walls]
     rng = random.Random(31)
     vine = [hx("#1c3020"), hx("#2a4630"), hx("#3b5f40")]
     for _ in range(26):
@@ -845,7 +825,7 @@ def scatter_objects(walls, rng):
     for (x, y, _) in occ[:: 7]:
         objs.append(("liana", rng.randrange(3), int(x + rng.choice([-26, 26])), int(y - 30)))
     # ferns + leafy growing in the hull breach / around hatch
-    for (x, y, k) in [(950, 596, "fern"), (1012, 716, "fern"), (962, 724, "leafy"), (884, 640, "fern"), (1172, 690, "elephant"), (1180, 610, "bush"), (1030, 720, "grass"), (900, 720, "creeper")]:
+    for (x, y, k) in [(950, 596, "fern"), (1012, 716, "fern"), (962, 724, "leafy"), (884, 640, "fern"), (1230, 690, "elephant"), (1226, 600, "bush"), (1030, 720, "grass"), (900, 720, "creeper")]:
         objs.append((k, rng.randrange(3), x, y))
     # rocks + old debris in the clearing
     for (x, y) in [(1100, 760), (890, 548), (1220, 650)]:
@@ -875,9 +855,9 @@ def write_map_data(walls, objs, lamps, spawn):
     for (a, b, c_, d) in walls:
         lines.append("\tRect2(%d, %d, %d, %d)," % (a, b, c_ - a, d - b))
     lines += ["]", "", "## Areas: [name, Rect2]", "const AREAS := ["]
-    lines.append('\t["Hauptraum", Rect2(%d, %d, %d, %d)],' % (MAIN[0] + T, MAIN[1] + T, MAIN[2] - MAIN[0] - 2 * T, MAIN[3] - MAIN[1] - 2 * T))
-    lines.append('\t["Cockpit", Rect2(%d, %d, %d, %d)],' % (MAIN[2], COCKPIT[1] + T, COCKPIT[2] - MAIN[2] - T, COCKPIT[3] - COCKPIT[1] - 2 * T))
-    lines.append('\t["Lager", Rect2(%d, %d, %d, %d)],' % (REAR[0] + T, REAR[1] + T, MAIN[0] - REAR[0] - T, REAR[3] - REAR[1] - 2 * T))
+    lines.append('\t["Hauptraum", Rect2(932, 576, 160, 128)],')
+    lines.append('\t["Cockpit", Rect2(1100, 590, 100, 100)],')
+    lines.append('\t["Lager", Rect2(856, 590, 68, 100)],')
     lines += ["]", "", "## Props: [type, variant, x, y] (x,y = base position)", "const OBJECTS := ["]
     objs = sorted(objs, key=lambda o: o[3])
     for (t, v, x, y) in objs:
@@ -910,9 +890,9 @@ def main():
     from ship import gen_roof
     roof, roof_pos = gen_roof()
     save(roof, "ship_roof.png")
-    from hunter import gen_player64
-    save(gen_player64(), "player.png")
-    from alien import gen_dornlaeufer
+    from hunter_hd import gen_player_hd
+    save(gen_player_hd(), "player.png")
+    from alien_hd import gen_dornlaeufer
     save(gen_dornlaeufer(), "dornlaeufer.png")
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")
     save(strip(gen_debris, 3, 40, 28, 500), "debris.png")
@@ -927,9 +907,9 @@ def main():
     Image.fromarray(ground.astype(np.uint8), "RGBA").convert("RGB").save(os.path.join(ART, "ground.png"))
     save(vine_overlay(walls, ground), "walls.png")
     objs = scatter_objects(walls, random.Random(42))
-    lamps = [(940, 600, False), (1074, 662, True), (1120, 622, False), (896, 640, True)]
+    lamps = [(950, 590, False), (1074, 690, True), (1140, 626, False), (888, 640, True)]
     write_map_data(walls, objs, lamps, (1000, 650))
-    icon = Image.fromarray(sheet[0:32, 0:32], "RGBA").resize((128, 128), Image.NEAREST)
+    icon = Image.open(os.path.join(ART, "player.png")).crop((0, 0, 128, 128))
     bg = Image.new("RGBA", (128, 128), (21, 18, 15, 255))
     bg.alpha_composite(icon)
     bg.save(os.path.join(ROOT, "icon.png"))

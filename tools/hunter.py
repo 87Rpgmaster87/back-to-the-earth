@@ -7,6 +7,7 @@ player_frame64(direction, frame): direction down|up|side(right); frame 0 idle, 1
 import numpy as np
 
 from gen_art import Canvas, hx
+from hd import HDCanvas, ground_shadow
 
 S = 64
 FOOT = 60
@@ -14,13 +15,19 @@ FOOT = 60
 
 def _plate(c, pid, x0, y0, x1, y1, notch=True):
     c.rect(pid, x0, y0, x1, y1)
-    if notch and x1 - x0 > 3:
+    if notch and x1 - x0 > 3 and not isinstance(c, HDCanvas):
         c.lab[y0, x0] = 0 if c.lab[y0, x0] == pid else c.lab[y0, x0]
         c.lab[y0, x1] = 0 if c.lab[y0, x1] == pid else c.lab[y0, x1]
 
 
-def player_frame64(direction, frame):
-    c = Canvas(S, S)
+SLIM = 0.8
+
+
+def player_frame64(direction, frame, hd=False):
+    if hd:
+        c = HDCanvas(S, S, 2.0, xmap=lambda x: 32 + (x - 32) * SLIM)
+    else:
+        c = Canvas(S, S)
     c.part(1, "#1c1e16", "#2b2d22", "#3b3d2f")   # undersuit
     c.part(2, "#77705a", "#a39a80", "#c9bfa3")   # bone plates
     c.part(3, "#161411", "#24201b", "#332e27")   # boots / gloves
@@ -141,15 +148,29 @@ def player_frame64(direction, frame):
         _plate(c, 2, 27, 24 + b, 35, 29 + b)
         _plate(c, 9, 28, 30 + b, 34, 31 + b)
 
-    img = c.render()
-    # visor glints + scan line
+    # visor glints + scan line (forced colours, design coords)
     if direction == "down":
         for (x, y) in [(28, 14), (29, 14), (34, 15)]:
-            img[y + b, x] = hx("#6fb2a8")
-        img[16 + b, 27:37] = hx("#22524e")
+            c.px(x, y + b, "#6fb2a8")
+        c.px(27, 16 + b, "#22524e", w=10)
     elif direction == "side":
-        img[14 + b, 37:39] = hx("#6fb2a8")
-        img[16 + b, 36:39] = hx("#22524e")
+        c.px(37, 14 + b, "#6fb2a8", w=2)
+        c.px(36, 16 + b, "#22524e", w=3)
+    img = c.render()
+    if hd:
+        # fine detail at HD: stitches on leather, rivets on plates, visor scanlines
+        L = c.lab
+        Hh, Ww = L.shape
+        yy, xx = np.mgrid[0:Hh, 0:Ww]
+        st = (L == 4) & ((xx + yy) % 4 == 0)
+        img[st] = hx("#7a5a40")
+        vs = (L == 5) & (yy % 3 == 0)
+        img[vs] = hx("#1e4846")
+        rng = np.random.default_rng(len(direction) * 11 + frame)
+        n = rng.random((Hh, Ww))
+        img[(L == 2) & (n > 0.97)] = hx("#6e6650")
+        img[(L == 2) & (n > 0.995)] = hx("#4e3828")
+        return ground_shadow(img, Ww / 2 - 0.5, 119, 26, 7)
     # weathering on bone plates: scratches + grime
     rng = np.random.default_rng(len(direction) * 11 + frame)
     n = rng.random((S, S))
@@ -166,9 +187,10 @@ def player_frame64(direction, frame):
     return np.where(a, img, sh)
 
 
-def gen_player64():
-    sheet = np.zeros((S * 3, S * 5, 4), np.uint8)
+def gen_player64(hd=True):
+    Z = S * 2 if hd else S
+    sheet = np.zeros((Z * 3, Z * 5, 4), np.uint8)
     for r, d in enumerate(("down", "up", "side")):
         for f in range(5):
-            sheet[r * S:(r + 1) * S, f * S:(f + 1) * S] = player_frame64(d, f)
+            sheet[r * Z:(r + 1) * Z, f * Z:(f + 1) * Z] = player_frame64(d, f, hd)
     return sheet
