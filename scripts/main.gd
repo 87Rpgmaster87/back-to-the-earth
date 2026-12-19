@@ -532,7 +532,7 @@ func _run_shots() -> void:
 		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
 		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
 		["16_inventar", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "inv"],
-		["17_nacht_alien_jagt", 0.70, true, Vector2(1150, 790), Vector2.DOWN, "alien_hunt"],
+		["17_nacht_alien_jagt", 0.70, true, Vector2(975, 800), Vector2.DOWN, "alien_hunt"],
 		["18_alien_belagert_luke", 0.70, true, Vector2(992, 662), Vector2.DOWN, "alien_siege"],
 		["19_daemmerung_alien_sucht", 0.45, false, Vector2(990, 760), Vector2.DOWN, "alien_search"],
 		["20_crew_gespraech_sicher", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_talk"],
@@ -571,7 +571,7 @@ func _run_shots() -> void:
 				Game.bleeding = false
 				Game.injuries = []
 				Game.health_changed.emit(100)
-				var a := spawn_alien(s[3] + Vector2(10, 120))
+				var a := spawn_alien(s[3] + Vector2(6, 150))
 				a.last_seen = s[3]
 				a._go("hunt", s[3])
 			"alien_siege":

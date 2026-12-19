@@ -8,7 +8,8 @@ const DIRS := ["down", "up", "side"]
 const FRAME := 128
 const SPEED := 26.0
 
-var data: Dictionary            # entry of Game.crew
+var data: Dictionary
+var main: Node            # entry of Game.crew
 var idx := 0
 var spots: Array = []
 var target := Vector2.ZERO
@@ -84,6 +85,9 @@ func say(text: String, time := 3.6) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if bubble_t > 0.0 and main:
+		var p: Vector2 = main.player.global_position
+		bubble.visible = main.inside_hull(p) or p.distance_to(global_position) < 140.0
 	if bubble.visible:
 		var head := Vector2(0, -36 if idx != 17 else -30)
 		var sp := get_global_transform_with_canvas() * head

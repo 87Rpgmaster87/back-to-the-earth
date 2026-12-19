@@ -77,6 +77,7 @@ func setup(m: Node, a: Node, world: Node2D) -> void:
 		var mate := CrewmateScript.new()
 		mate.data = c
 		mate.spots = SPOTS
+		mate.main = m
 		mate.position = SPOTS[n % SPOTS.size()]
 		world.add_child(mate)
 		mates.append(mate)
