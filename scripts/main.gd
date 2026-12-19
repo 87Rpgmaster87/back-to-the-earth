@@ -15,8 +15,10 @@ const MASK_SOLID := 2
 
 ## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
 var PROPS := {
-	"tree": [preload("res://art/trees.png"), 3, 6, 7.0, Vector2(10, 6)],
+	"tree": [preload("res://art/trees.png"), 3, 6, 9.0, Vector2(12, 6)],
+	"palm": [preload("res://art/palms.png"), 3, 6, 5.0, Vector2(6, 4)],
 	"bush": [preload("res://art/bushes.png"), 3, 4, null, null],
+	"leafy": [preload("res://art/leafy.png"), 3, 4, null, null],
 	"fern": [preload("res://art/ferns.png"), 3, 3, null, null],
 	"rock": [preload("res://art/rocks.png"), 2, 4, Vector2(22, 10), Vector2(20, 8)],
 	"debris": [preload("res://art/debris.png"), 3, 4, Vector2(26, 10), Vector2(22, 6)],
@@ -48,10 +50,9 @@ var was_inside := true
 var area_timer := 0.0
 
 const AREA_LINES := {
+	"Hauptraum": "Hauptraum. Platz für vier. Wenn sich alle mögen.",
 	"Cockpit": "Cockpit. Navigation tot. Der Kaffee auch.",
-	"Frachtraum": "Frachtraum. Die Hälfte der Vorräte liegt draußen. Verteilt.",
-	"Quartiere": "Quartiere. Jemand hat das Bett gemacht. Vor dem Absturz.",
-	"Antrieb": "Antrieb. Riecht nach verbranntem Geld.",
+	"Lager": "Lager. Mehr Rost als Vorräte.",
 }
 
 
@@ -282,7 +283,7 @@ func _check_areas() -> void:
 				seen_areas[area_name] = true
 				Game.say(AREA_LINES.get(area_name, area_name))
 	if was_inside and not inside and not seen_areas.has("draussen"):
-		if not Rect2(256, 480, 912, 320).has_point(p):
+		if not MapData.SHIP_RECT.has_point(p):
 			seen_areas["draussen"] = true
 			Game.say("Draußen. Die Luft ist atembar. Die Geräusche nicht.")
 	was_inside = inside
@@ -297,10 +298,10 @@ func _run_shots() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var shots := [
 		["1_tag_wrack", 0.20, false, MapData.SPAWN, Vector2.LEFT],
-		["2_daemmerung_dschungel", 0.46, false, Vector2(1330, 700), Vector2.RIGHT],
-		["3_nacht_ohne_lampe", 0.70, false, Vector2(640, 660), Vector2.DOWN],
-		["4_nacht_lampe_wrack", 0.70, true, Vector2(640, 660), Vector2.LEFT],
-		["5_nacht_lampe_dschungel", 0.70, true, Vector2(1330, 700), Vector2.RIGHT],
+		["2_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
+		["3_nacht_ohne_lampe", 0.70, false, Vector2(1000, 650), Vector2.DOWN],
+		["4_nacht_lampe_wrack", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
+		["5_nacht_lampe_dschungel", 0.70, true, Vector2(975, 800), Vector2.DOWN],
 	]
 	for s in shots:
 		Game.time_of_day = s[1]

@@ -45,7 +45,7 @@ func _ready() -> void:
 	# Tiny personal glow: at night this is all you see. On purpose.
 	glow = PointLight2D.new()
 	glow.texture = RADIAL
-	glow.texture_scale = 0.38
+	glow.texture_scale = 0.3
 	glow.color = Color(0.75, 0.72, 0.62)
 	glow.energy = 0.0
 	glow.position = Vector2(0, -12)
@@ -69,6 +69,7 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	camera.position = Vector2(0, -14)
+	camera.zoom = Vector2(1.5, 1.5)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	add_child(camera)
