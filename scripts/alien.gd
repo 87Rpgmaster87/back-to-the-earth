@@ -77,6 +77,13 @@ func _physics_process(delta: float) -> void:
 func _think() -> void:
 	if state == "leave":
 		return
+	if main.inside_hull(global_position) and bite_cd <= 0.0:
+		for m in get_tree().get_nodes_in_group("crewmates"):
+			if (m as Node2D).global_position.distance_to(global_position) < 18.0:
+				bite_cd = 2.0
+				m.bitten()
+				Game.noise.emit(global_position, 120.0)
+				break
 	var d := global_position.distance_to(player.global_position)
 	var sees := _can_see_player(d)
 	if sees:
@@ -113,7 +120,7 @@ func _think() -> void:
 		_go("hunt", player.global_position)
 		return
 	# blood smell
-	if Game.bleeding and d < 230.0 and state != "siege":
+	if Game.bleeding and Game.scent_mask <= 0.0 and d < 230.0 and state != "siege":
 		if not player.is_hidden or d < 60.0:
 			_go("investigate", player.global_position + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20)))
 			search_t = 5.0
@@ -184,8 +191,8 @@ func _go(new_state: String, pos: Vector2) -> void:
 func _route_to(pos: Vector2) -> void:
 	target = pos
 	waypoints = []
-	var me_in := main.inside_hull(global_position)
-	var it_in := main.inside_hull(pos)
+	var me_in: bool = main.inside_hull(global_position)
+	var it_in: bool = main.inside_hull(pos)
 	if me_in == it_in:
 		waypoints = [pos]
 		return
@@ -309,7 +316,7 @@ func _siege(delta: float) -> void:
 			_route_to(player.global_position)
 			return
 	# no sign of prey for a while -> gives up
-	var calm := player.is_hidden or not player.lamp_on
+	var calm: bool = player.is_hidden or not player.lamp_on
 	if calm and siege_t > 18.0 and rng.randf() < delta * 0.25:
 		Game.say("Das Kratzen hört auf. Vorerst.")
 		siege_id = ""

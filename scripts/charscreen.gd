@@ -32,6 +32,11 @@ var det_text: Label
 var btn_use: Button
 var btn_drop: Button
 var tint := Color.WHITE
+var tab_entries: Array = []
+var tabs: Array = []
+var crew_panel: Panel
+var crew_text: Label
+var cur_tab := 0
 
 
 func _ready() -> void:
@@ -45,19 +50,23 @@ func _ready() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(shade)
 
-	# tabs: player + other crew (not in the world yet) + robot
-	var names: Array = []
+	# tabs: player first, then the rest of the crew, then the robot
+	var lead := Game.leader()
+	tab_entries = []
+	if not lead.is_empty():
+		tab_entries.append(lead)
 	for c in Game.crew:
-		names.append(Crew.ROSTER[c["idx"]][0].split(" ")[0])
-	if names.is_empty():
-		names = ["Du"]
-	names.append("Roboter")
-	for i in names.size():
-		var t := _button(names[i], 9)
+		if lead.is_empty() or c["idx"] != lead["idx"]:
+			tab_entries.append(c)
+	tab_entries.append({"robot": true})
+	for i in tab_entries.size():
+		var e: Dictionary = tab_entries[i]
+		var nm := "Roboter" if e.has("robot") else String(Crew.ROSTER[e["idx"]][0]).replace("Dr. ", "").replace("Bruder ", "").split(" ")[0]
+		var t := _button(nm, 9)
 		t.position = Vector2(12 + i * 84, 4)
 		t.size = Vector2(80, 18)
-		t.disabled = i != 0
-		t.modulate.a = 1.0 if i == 0 else 0.45
+		t.pressed.connect(show_tab.bind(i))
+		tabs.append(t)
 	var close := _button("Schließen", 9)
 	close.position = Vector2(540, 4)
 	close.size = Vector2(88, 18)
@@ -66,7 +75,6 @@ func _ready() -> void:
 	# --- left: condition
 	var lp := _panel(Vector2(12, 26), Vector2(300, 326))
 	_label(lp, "Zustand", 11, TEXT_COL).position = Vector2(8, 4)
-	var lead := Game.leader()
 	var sub := _label(lp, "", 8, DIM_COL)
 	sub.position = Vector2(70, 7)
 	if not lead.is_empty():
@@ -94,7 +102,8 @@ func _ready() -> void:
 	inj_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var y := 178
 	for b in [["Gesundheit", Color(0.59, 0.46, 0.31)], ["Moral", Color(0.46, 0.42, 0.57)],
-			["Hunger", Color(0.5, 0.46, 0.31)], ["Sauerstoff", Color(0.38, 0.5, 0.49)]]:
+			["Hunger", Color(0.5, 0.46, 0.31)], ["Durst", Color(0.33, 0.45, 0.55)],
+			["Sauerstoff", Color(0.38, 0.5, 0.49)]]:
 		var l := _label(lp, b[0], 8, TEXT_COL)
 		l.position = Vector2(10, y)
 		var bg := ColorRect.new()
@@ -148,11 +157,19 @@ func _ready() -> void:
 	btn_drop.size = Vector2(88, 22)
 	btn_drop.pressed.connect(_drop)
 
+	crew_panel = _panel(Vector2(12, 26), Vector2(616, 326))
+	crew_text = _label(crew_panel, "", 9, TEXT_COL)
+	crew_text.position = Vector2(12, 10)
+	crew_text.size = Vector2(590, 300)
+	crew_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crew_panel.visible = false
+
 	Game.inventory_changed.connect(refresh)
 	Game.stats_changed.connect(refresh)
 	Game.health_changed.connect(func(_h: int) -> void: refresh())
 	Game.scrap_changed.connect(func(_n: int) -> void: refresh())
 	refresh()
+	show_tab(0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -160,10 +177,48 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle()
 
 
+func show_tab(i: int) -> void:
+	cur_tab = i
+	for j in tabs.size():
+		(tabs[j] as Button).modulate.a = 1.0 if j == i else 0.55
+	crew_panel.visible = i != 0
+	if i != 0:
+		_fill_crew(tab_entries[i])
+
+
+func _fill_crew(e: Dictionary) -> void:
+	if e.has("robot"):
+		crew_text.text = "ROBOTER · Begleiteinheit\n\nFliegende, metallgeschuppte Kugel. Etwa Handballgröße.\nZustand: einsatzbereit. Laune: sarkastisch.\n\nScannen, Hacken, Tragen: kommt noch.\nMeinung über die Crew: wird noch berechnet. Fällt nicht gut aus."
+		return
+	var r: Array = Crew.ROSTER[e["idx"]]
+	var lines := []
+	lines.append("%s · %s" % [r[0], r[1]])
+	lines.append("")
+	if not e["alive"]:
+		lines.append("TOT – %s." % e["injury"])
+	else:
+		lines.append("Zustand: %s" % (e["injury"] if e["injury"] != "" else "unverletzt"))
+		var mo := int(e.get("moral", 65))
+		lines.append("Moral: %d (%s)" % [mo, "gefasst" if mo >= 75 else ("angespannt" if mo >= 50 else ("dünnhäutig" if mo >= 25 else "am Ende"))])
+	lines.append("Stärke: %s" % r[2])
+	lines.append("Schwäche: %s" % r[3])
+	lines.append("Eigenart: %s" % r[4])
+	lines.append("")
+	lines.append("Beziehungen:")
+	for o in Game.crew:
+		if o["idx"] == e["idx"]:
+			continue
+		var v := Game.get_rel(e["idx"], o["idx"])
+		var w := "vertraut" if v >= 40 else ("mag" if v >= 15 else ("neutral" if v >= -10 else ("misstraut" if v >= -40 else "hasst")))
+		lines.append("  %s: %s (%d)%s" % [Crew.ROSTER[o["idx"]][0], w, v, "" if o["alive"] else " †"])
+	crew_text.text = "\n".join(PackedStringArray(lines))
+
+
 func toggle() -> void:
 	visible = not visible
 	if visible:
 		refresh()
+		show_tab(cur_tab)
 
 
 # ------------------------------------------------------------------ ui helpers
@@ -245,8 +300,9 @@ func refresh() -> void:
 	# bars
 	_bar("Gesundheit", Game.health / 100.0, str(Game.health))
 	_bar("Moral", Game.moral / 100.0, _moral_word())
-	_bar("Hunger", 0.0, "(M3)")
-	_bar("Sauerstoff", 0.0, "(M3)")
+	_bar("Hunger", Game.hunger / 100.0, _word(Game.hunger, ["satt", "geht", "hungrig", "verhungert"]))
+	_bar("Durst", Game.thirst / 100.0, _word(Game.thirst, ["gut", "durstig", "sehr durstig", "trocken"]))
+	_bar("Sauerstoff", Game.oxygen / 100.0, "%d %%" % int(Game.oxygen))
 	# backpack
 	slot_keys = []
 	if Game.scrap > 0:
@@ -262,7 +318,9 @@ func refresh() -> void:
 			var k: String = slot_keys[i]
 			b.icon = Items.icon(k)
 			var n: int = Game.scrap if k == "schrott" else int(Game.inv[k])
-			b.text = "\n\n\n\n×%d" % n if n > 1 else ""
+			if k == "wasserflasche":
+				n = Game.water_sips
+			b.text = "\n\n\n\n×%d" % n if n > 1 or k == "wasserflasche" else ""
 			b.tooltip_text = Items.INFO[k][0]
 			var sel := k == selected
 			b.add_theme_stylebox_override("normal", _style(Color(0.2, 0.16, 0.11) if sel else Color(0.13, 0.12, 0.1), WARN_COL if sel else LINE_COL, 2 if sel else 1))
@@ -284,6 +342,16 @@ func _effect(inj: Dictionary) -> String:
 	if part == "Kopf":
 		return "Sicht verschwimmt"
 	return "weniger Ausdauer"
+
+
+func _word(v: float, w: Array) -> String:
+	if v >= 60.0:
+		return w[0]
+	if v >= 30.0:
+		return w[1]
+	if v > 0.0:
+		return w[2]
+	return w[3]
 
 
 func _moral_word() -> String:

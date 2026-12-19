@@ -6,6 +6,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const CharScreenScript := preload("res://scripts/charscreen.gd")
 const AlienScript := preload("res://scripts/alien.gd")
+const SocialScript := preload("res://scripts/social.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
 const RobotScript := preload("res://scripts/robot.gd")
 const Crew := preload("res://scripts/crew.gd")
@@ -50,6 +51,7 @@ var player: CharacterBody2D
 var hud: CanvasLayer
 var charscreen: CanvasLayer
 var alien_spawn_cd := 25.0
+var social: Node
 var actions: Node
 var prop_nodes: Array = []
 var ambient: CanvasModulate
@@ -155,6 +157,9 @@ func _ready() -> void:
 	actions.fell_prompt_changed.connect(hud.set_fell_prompt)
 	hud.fell_pressed.connect(actions.activate_fell)
 	Game.died.connect(_on_died)
+	social = SocialScript.new()
+	add_child(social)
+	social.setup(self, actions, world)
 
 	_update_cycle(0.0)
 	if "--shots" in OS.get_cmdline_user_args():
@@ -365,6 +370,7 @@ func _process(delta: float) -> void:
 			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
 	if not freeze_time:
 		_alien_director(delta)
+		Game.tick_survival(delta, inside_hull(player.global_position))
 	area_timer -= delta
 	if area_timer <= 0.0:
 		area_timer = 0.25
@@ -475,6 +481,8 @@ func _run_shots() -> void:
 		["17_nacht_alien_jagt", 0.70, true, Vector2(1150, 790), Vector2.DOWN, "alien_hunt"],
 		["18_alien_belagert_luke", 0.70, true, Vector2(992, 662), Vector2.DOWN, "alien_siege"],
 		["19_daemmerung_alien_sucht", 0.45, false, Vector2(990, 760), Vector2.DOWN, "alien_search"],
+		["20_crew_gespraech_sicher", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_talk"],
+		["21_crew_beziehungen", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_tab"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
@@ -493,6 +501,17 @@ func _run_shots() -> void:
 		for a in get_tree().get_nodes_in_group("aliens"):
 			a.queue_free()
 		match extra:
+			"crew_tab":
+				charscreen.visible = true
+				charscreen.show_tab(1)
+			"crew_talk":
+				Game.add_scrap(8)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and not actions.barricades.has(sp["id"]):
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+				social.start_conversation("calm")
+				await get_tree().create_timer(0.3).timeout
 			"alien_hunt":
 				Game.health = 100
 				Game.bleeding = false

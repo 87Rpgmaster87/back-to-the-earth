@@ -32,10 +32,22 @@ var inv := {}
 ## injuries: [{"part": String, "kind": String, "bleeding": bool}]
 var injuries: Array = []
 var moral := 70
+## survival 0..100 (100 = fine)
+var hunger := 80.0
+var thirst := 80.0
+var oxygen := 100.0
+var water_sips := 3
+## seconds left that animal blood masks your scent
+var scent_mask := 0.0
+var _starve_t := 0.0
+var _warned := {}
 const INV_SLOTS := 12
 const PARTS := ["Kopf", "Rumpf", "Linker Arm", "Rechter Arm", "Linkes Bein", "Rechtes Bein"]
 ## chosen crew: [{"idx": int, "alive": bool, "injury": String}] – first alive = player
 var crew: Array = []
+## relationships between crew (key "a|b", a<b roster idx) -100..100
+var rel := {}
+signal crew_changed
 ## what the aliens learned this run: hide-spot key -> times seen there
 var alien_memory := {}
 ## barricade id -> remaining hits
@@ -100,6 +112,13 @@ func reset_run() -> void:
 	inv = {"messer": 1, "taschenlampe": 1, "verband": 1, "notration": 1, "wasserflasche": 1}
 	injuries = []
 	alien_memory = {}
+	rel = {}
+	hunger = 80.0
+	thirst = 80.0
+	oxygen = 100.0
+	water_sips = 3
+	scent_mask = 0.0
+	_warned = {}
 	barricade_hp = {}
 	moral = 70
 	health = 100
@@ -196,13 +215,91 @@ func use_item(key: String) -> String:
 			moral = mini(moral + 10, 100)
 			stats_changed.emit()
 			return "Schmerzmittel. Alles etwas egaler. +10 Moral."
-		"notration", "alienfrucht", "tierfleisch":
+		"notration":
 			take(key)
-			health = mini(health + 5, 100)
-			health_changed.emit(health)
-			return "Gegessen. Hunger kommt mit M3, +5 Gesundheit gibt's trotzdem."
+			hunger = minf(hunger + 60.0, 100.0)
+			stats_changed.emit()
+			return "Notration. Pappe mit Vitaminen. Satt."
+		"alienfrucht":
+			take(key)
+			hunger = minf(hunger + 25.0, 100.0)
+			if randf() < 0.3:
+				thirst = maxf(thirst - 15.0, 0.0)
+				moral = maxi(moral - 3, 0)
+				stats_changed.emit()
+				return "Alien-Frucht. Bauch rebelliert. Durst steigt."
+			stats_changed.emit()
+			return "Alien-Frucht. Süß, leicht metallisch. Bleibt drin."
+		"tierfleisch":
+			take(key)
+			hunger = minf(hunger + 35.0, 100.0)
+			if randf() < 0.25:
+				health = maxi(health - 6, 1)
+				health_changed.emit(health)
+				stats_changed.emit()
+				return "Rohes Fleisch. Krämpfe. -6 Gesundheit."
+			stats_changed.emit()
+			return "Rohes Fleisch. Zäh. Satt."
+		"wasserflasche":
+			if water_sips <= 0:
+				return "Leer. Im Wrack tropft eine Leitung."
+			water_sips -= 1
+			thirst = minf(thirst + 35.0, 100.0)
+			stats_changed.emit()
+			return "Getrunken. Noch %d Schlucke." % water_sips
+		"sauerstoff":
+			take(key)
+			oxygen = minf(oxygen + 60.0, 100.0)
+			stats_changed.emit()
+			return "Patrone angeschlossen. Atmen fühlt sich wieder wie Atmen an."
+		"tierblut":
+			take(key)
+			scent_mask = 120.0
+			stats_changed.emit()
+			return "Mit Tierblut eingerieben. Eklig. Aber du riechst jetzt nach Beute von jemand anderem."
 		_:
 			return "Wird automatisch benutzt, wenn es gebraucht wird."
+
+
+## Called by Main every frame (not in screenshot mode). Day = 240 s.
+func tick_survival(delta: float, inside: bool) -> void:
+	if dead:
+		return
+	hunger = maxf(hunger - delta * 100.0 / 380.0, 0.0)
+	thirst = maxf(thirst - delta * 100.0 / 250.0, 0.0)
+	if inside:
+		oxygen = minf(oxygen + delta * 6.0, 100.0)   # the scrubber still works. Mostly.
+	else:
+		oxygen = maxf(oxygen - delta * 100.0 / 160.0, 0.0)
+	scent_mask = maxf(scent_mask - delta, 0.0)
+	_warn("hunger", hunger < 25.0, "Dein Magen knurrt lauter als die Aliens. Iss was.")
+	_warn("thirst", thirst < 25.0, "Lippen rissig. Trink was, bevor du halluzinierst.")
+	_warn("oxygen", oxygen < 30.0, "Sauerstoff knapp. Zurück ins Wrack oder Patrone.")
+	_starve_t += delta
+	if _starve_t >= 3.0:
+		_starve_t = 0.0
+		var dmg := 0
+		if hunger <= 0.0:
+			dmg += 1
+		if thirst <= 0.0:
+			dmg += 2
+		if oxygen <= 0.0:
+			dmg += 6
+		if dmg > 0:
+			health = maxi(health - dmg, 0)
+			moral = maxi(moral - 1, 0)
+			health_changed.emit(health)
+			if health <= 0:
+				var why := "Erstickt. Die Luft hier will dich nicht." if oxygen <= 0.0 else ("Verdurstet." if thirst <= 0.0 else "Verhungert.")
+				dead = true
+				died.emit(why)
+		stats_changed.emit()
+
+
+func _warn(key: String, cond: bool, text: String) -> void:
+	if cond and not _warned.get(key, false):
+		say(text)
+	_warned[key] = cond
 
 
 func start_run(indices: Array) -> void:
@@ -220,6 +317,31 @@ func start_run(indices: Array) -> void:
 			v["injury"] = "beim Absturz gestorben"
 		else:
 			v["injury"] = ["Bein gebrochen", "tiefer Schnitt am Arm", "Gehirnerschütterung"][randi() % 3]
+
+
+static func rel_key(a: int, b: int) -> String:
+	return "%d|%d" % [mini(a, b), maxi(a, b)]
+
+
+func get_rel(a: int, b: int) -> int:
+	return int(rel.get(rel_key(a, b), 10))
+
+
+func change_rel(a: int, b: int, d: int) -> void:
+	if a == b:
+		return
+	rel[rel_key(a, b)] = clampi(get_rel(a, b) + d, -100, 100)
+
+
+func crew_died(c: Dictionary) -> void:
+	var Crew = load("res://scripts/crew.gd")
+	say("%s ist tot." % Crew.ROSTER[c["idx"]][0])
+	moral = maxi(moral - 20, 0)
+	for o in crew:
+		if o["alive"]:
+			o["moral"] = maxi(int(o.get("moral", 65)) - 15, 0)
+	crew_changed.emit()
+	stats_changed.emit()
 
 
 func leader() -> Dictionary:

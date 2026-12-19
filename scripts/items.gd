@@ -23,7 +23,7 @@ const INFO := {
 	"schmerzmittel": ["Schmerzmittel", "+10 Moral. Der Schmerz bleibt, ist aber egal."],
 	"schiene": ["Schiene", "Stabilisiert einen Bruch."],
 	"notration": ["Notration", "Satt für einen Tag. Schmeckt nach Pappe."],
-	"wasserflasche": ["Wasserflasche", "Durst kommt mit M3."],
+	"wasserflasche": ["Wasserflasche", "3 Schlucke. Im Wrack nachfüllen."],
 	"wasserfilter": ["Wasserfilter", "Macht Tümpelwasser trinkbar. (kommt noch)"],
 	"alienfrucht": ["Alien-Frucht", "Essbar? Die Botanikerin wüsste es."],
 	"tierfleisch": ["Tierfleisch", "Roh. Riecht. Lockt."],
@@ -32,8 +32,8 @@ const INFO := {
 	"kabel": ["Kabelbündel", "Für Reparaturen. (kommt noch)"],
 	"lianenseil": ["Lianenseil", "Zum Ziehen von Stämmen. (kommt noch)"],
 	"energiezelle": ["Energiezelle", "Strom für Plasmaschneider und Lampe. (kommt noch)"],
-	"sauerstoff": ["Sauerstoffpatrone", "Atemluft für schlechte Tage. (kommt mit M3)"],
-	"tierblut": ["Tierblut-Phiole", "Tarnt deinen Geruch vor Aliens. (wirkt ab M2)"],
+	"sauerstoff": ["Sauerstoffpatrone", "+60 Sauerstoff. Draußen ist die Luft dünn."],
+	"tierblut": ["Tierblut-Phiole", "Tarnt 2 Min. lang deinen Blutgeruch vor Aliens."],
 }
 
 const TOOL_KEYS := {"Messer": "messer", "Notaxt": "notaxt", "Plasmaschneider": "plasmaschneider"}

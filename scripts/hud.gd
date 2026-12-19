@@ -23,6 +23,7 @@ var scrap_label: Label
 var health_label: Label
 var tools_label: Label
 var btn_bag: Button
+var surv_label: Label
 signal inventory_pressed
 var btn_fell: TextureButton
 var fell_label: Label
@@ -134,6 +135,9 @@ func _ready() -> void:
 	fell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_on_health(Game.health)
 	Game.health_changed.connect(_on_health)
+	surv_label = _label(9, TEXT_COL)
+	_on_stats()
+	Game.stats_changed.connect(_on_stats)
 	death_panel = ColorRect.new()
 	death_panel.color = Color(0.03, 0.02, 0.02, 0.0)
 	death_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -198,8 +202,10 @@ func _layout() -> void:
 		hurt_vignette.position = Vector2.ZERO
 		hurt_vignette.size = vp
 	tools_label.position = Vector2(10, 64)
+	if surv_label:
+		surv_label.position = Vector2(10, 78)
 	if btn_bag:
-		btn_bag.position = Vector2(10, 82)
+		btn_bag.position = Vector2(10, 96)
 		btn_bag.size = Vector2(64, 18)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
@@ -255,6 +261,13 @@ func _release_stick() -> void:
 func _on_lamp(on: bool) -> void:
 	lamp_label.text = "LAMPE AN – du bist sichtbar" if on else ""
 	btn_lamp.modulate = Color(1.0, 0.9, 0.7, 1.0) if on else Color(1, 1, 1, 0.8)
+
+
+func _on_stats() -> void:
+	surv_label.text = "Hunger %d · Durst %d · O2 %d" % [int(Game.hunger), int(Game.thirst), int(Game.oxygen)]
+	var low := minf(Game.hunger, minf(Game.thirst, Game.oxygen)) < 25.0
+	surv_label.add_theme_color_override("font_color", WARN_COL if low else TEXT_COL)
+	surv_label.modulate.a = 1.0 if low else 0.8
 
 
 func _on_tools() -> void:

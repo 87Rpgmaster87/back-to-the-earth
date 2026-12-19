@@ -36,6 +36,8 @@ var busy: Dictionary = {}      # running timed action
 var busy_t := 0.0
 var busy_from := Vector2.ZERO
 var hidden_in: Dictionary = {}
+## flora that bears something edible (once per day)
+const FORAGE := {"pods": "Schoten", "x_kapsel": "Kapselfrucht", "x_knolle": "Knolle"}
 var barricades := {}           # id -> StaticBody2D
 var last_prompt := "?"
 var scan_t := 0.0
@@ -66,12 +68,15 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array, nod
 	_add("search", "Schrank", Vector2(918, 687), {"scrap": 0, "item": "schiene",
 		"line": "Fast leer. Nur eine Schiene. Jemand war ordentlich."})
 	_add("hide", "Spind", Vector2(905, 618), {"mode": "full"})
+	_add("water", "Leck. Leitung", Vector2(1012, 668), {})
 	# --- outside: wreck debris = scrap, dense plants = hiding spots
 	for i in objects.size():
 		var o: Array = objects[i]
 		var pos := Vector2(o[2], o[3])
 		if FELL_TIME.has(o[0]) and nodes[i] != null:
 			_add("fell", TREE_NAMES[o[0]], pos + Vector2(0, 14), {"species": o[0], "node": nodes[i], "base": pos})
+		if o[0] in FORAGE:
+			_add("forage", FORAGE[o[0]], pos + Vector2(0, 4), {"day": 0})
 		if o[0] == "debris":
 			_add("search", "Wrackteil", pos + Vector2(0, 6), {"scrap": 2,
 				"line": "Ein Stück Schiff. Es war mal wichtig. Jetzt ist es Barrikade."})
@@ -140,6 +145,11 @@ func _update_target() -> void:
 		elif d < best_d:
 			best_d = d
 			best = s
+	for m in get_tree().get_nodes_in_group("crewmates"):
+		var d := p.distance_to((m as Node2D).global_position)
+		if d < best_d:
+			best_d = d
+			best = {"kind": "talk", "label": m.first_name(), "pos": (m as Node2D).global_position, "node": m, "done": false}
 	fell_target = fbest
 	_update_fell_prompt()
 	if best.is_empty() and not main.inside_hull(p) and not Game.dead:
@@ -156,10 +166,18 @@ func _update_target() -> void:
 			ok = not best["done"]
 		"hide":
 			txt = "Verstecken: %s" % best["label"]
+		"water":
+			txt = "Flasche füllen (%d/3)" % Game.water_sips
+			ok = Game.inv.has("wasserflasche") and Game.water_sips < 3
+		"forage":
+			ok = int(best["day"]) != Game.day
+			txt = ("Ernten: %s" % best["label"]) if ok else ("%s (abgeerntet)" % best["label"])
 		"leaves":
 			txt = "Mit Laub bedecken"
 		"log":
-			txt = "Stamm bewegen (zu zweit)"
+			txt = "Stamm bewegen (zu zweit)" if main.social.living().is_empty() else "Stamm bewegen (mit Crew)"
+		"talk":
+			txt = "Ansprechen: %s" % best["label"]
 		"climb":
 			txt = "Klettern: %s (%d %% Absturz)" % [best["label"], int(float(best["slip"]) * 100.0)]
 		"barricade":
@@ -204,12 +222,28 @@ func activate() -> void:
 			_start(s, 1.4)
 		"hide":
 			hide_at(s)
+		"water":
+			if not Game.inv.has("wasserflasche"):
+				Game.say("Keine Flasche. Mit den Händen geht's, aber nicht weit.")
+				Game.thirst = mini(Game.thirst + 15, 100)
+			elif Game.water_sips >= 3:
+				Game.say("Flasche ist voll.")
+			else:
+				_start(s, 3.0)
+		"forage":
+			if int(s["day"]) == Game.day:
+				Game.say("Abgeerntet. Morgen wieder.")
+			else:
+				_start(s, 1.8)
 		"leaves":
 			_start(s, 2.5)
 		"climb":
 			_start(s, 2.0)
+		"talk":
+			if is_instance_valid(s["node"]):
+				main.social.talk(s["node"])
 		"log":
-			Game.say("Allein bewegt der sich keinen Zentimeter. Zu zweit, sobald die Crew da ist.")
+			Game.say("Allein bewegt der sich keinen Zentimeter. Die Crew traut sich nachts nicht raus. Tagsüber holen (kommt noch).")
 		"barricade":
 			if barricades.has(s["id"]):
 				_start(s, 1.5)
@@ -243,6 +277,15 @@ func _finish(s: Dictionary) -> void:
 			Game.say(s["line"])
 		"fell":
 			fell(s)
+		"water":
+			Game.water_sips = 3
+			Game.thirst = mini(Game.thirst + 10, 100)
+			Game.stats_changed.emit()
+			Game.say("Flasche voll. Schmeckt nach Kühlmittel. Leicht.")
+		"forage":
+			s["day"] = Game.day
+			if Game.give("alienfrucht"):
+				Game.say("Eine %s. Essbar? Finden wir's raus." % s["label"])
 		"leaves":
 			hide_at(s)
 		"climb":
