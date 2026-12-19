@@ -10,8 +10,8 @@ from PIL import Image, ImageDraw
 
 from gen_art import hx, BAYER4
 
-OX, OY = 832, 552
-RW, RH = 352, 176
+OX, OY = 832, 536
+RW, RH = 384, 208
 
 HULL = ["#15181a", "#1f2427", "#2a3034", "#353c40", "#41494d", "#4e575b", "#5c6569", "#6c7578"]
 PAINT = ["#3a372e", "#4a463a", "#5a5546", "#6a6453"]       # faded hull paint
@@ -45,14 +45,35 @@ def _poly(points):
 def gen_roof():
     rng = random.Random(77)
     # --- silhouette (world coords)
-    body = _poly([(904, 572), (1092, 572), (1104, 580), (1104, 700), (1092, 708), (904, 708), (896, 700), (896, 580)])
-    nose = _poly([(1088, 596), (1130, 598), (1160, 610), (1178, 628), (1184, 640), (1178, 652), (1160, 670), (1130, 682), (1088, 684)])
-    rear = _poly([(860, 596), (912, 592), (912, 688), (860, 684), (852, 676), (852, 604)])
-    wing_t = _poly([(980, 574), (1040, 574), (1060, 556), (1010, 556)])
-    wing_b = _poly([(980, 706), (1040, 706), (1060, 724), (1010, 724)])
-    noz1 = _poly([(852, 604), (852, 628), (836, 632), (834, 600)])
-    noz2 = _poly([(852, 652), (852, 676), (834, 680), (836, 648)])
+    yy0, xx0 = np.mgrid[0:RH, 0:RW].astype(np.float32)
+    WX, WY = xx0 + OX, yy0 + OY
+
+    def sup(cx, cy, rx, ry, e):
+        return (np.abs((WX - cx) / rx) ** e + np.abs((WY - cy) / ry) ** e) <= 1.0
+
+    # streamlined hull: half-height profile along the ship axis
+    xr = WX
+    prof = np.zeros_like(xr)
+    r_rear = (xr >= 846) & (xr < 900)
+    prof[r_rear] = 76 * np.sin((xr[r_rear] - 846) / 54 * np.pi / 2) ** 0.6
+    mid = (xr >= 900) & (xr < 1080)
+    prof[mid] = 76
+    r_nose = (xr >= 1080) & (xr <= 1210)
+    prof[r_nose] = 76 * np.clip(np.cos((xr[r_nose] - 1080) / 130 * np.pi / 2), 0, 1) ** 0.7
+    hull = (np.abs(WY - 640) <= prof) & (prof > 0.5)
+    body = hull
+    nose = hull & False
+    rear = hull & False
+    # swept wing stubs (curved leading edge)
+    wing_t = _poly([(984, 570), (1070, 570), (1040, 556), (1004, 548), (990, 552)])
+    wing_b = _poly([(984, 710), (1070, 710), (1040, 724), (1004, 732), (990, 728)])
+    noz1 = sup(846, 616, 14, 11, 2.4)
+    noz2 = sup(846, 664, 14, 11, 2.4)
     mask = body | nose | rear | wing_t | wing_b
+    # anti-jag: smooth the silhouette once
+    m = mask.astype(np.float32)
+    sm = (m + np.roll(m, 1, 0) + np.roll(m, -1, 0) + np.roll(m, 1, 1) + np.roll(m, -1, 1)) / 5
+    mask = sm >= 0.5
     h_noz = noz1 | noz2
 
     d = _dist(mask)
@@ -88,6 +109,7 @@ def gen_roof():
     for i, x in enumerate(range(wx(904), wx(1100), 32)):
         for y in ((wy(604), wy(676)) if i % 2 else (wy(612), wy(668))):
             seam[y, x:x + 32] = True
+    seam |= mask & (np.abs(d - 7) < 0.5)
     seam &= mask & (d > 2)
     img[seam] = hx(HULL[1])
     hl = np.roll(seam, 1, axis=1) & mask & ~seam
@@ -109,7 +131,11 @@ def gen_roof():
             for yy0 in (wy(612) + k, wy(668) - k):
                 img[yy0, x0 + k:x0 + k + 2] = hx("#6a5a35")
     # --- cockpit glass
-    glass = _poly([(1122, 612), (1150, 618), (1168, 632), (1172, 640), (1168, 648), (1150, 662), (1122, 668), (1130, 640)])
+    glass = sup(1158, 640, 30, 30, 2.2) & (WX >= 1132) & mask
+    gm = glass.copy()
+    for _ in range(4):   # keep a hull rim around the glass
+        gm &= np.roll(mask, 1, 1) & np.roll(mask, -1, 1) & np.roll(mask, 1, 0) & np.roll(mask, -1, 0)
+    glass = gm & ~(np.roll(~mask, -4, 1)) & ~(np.roll(~mask, -6, 1))
     gd = _dist(glass, 12)
     gidx = np.clip((gd / 5).round(), 0, 3).astype(int)
     img[glass] = np.array([hx(c) for c in GLASS], np.uint8)[gidx][glass]

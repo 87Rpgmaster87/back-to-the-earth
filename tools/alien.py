@@ -68,7 +68,7 @@ def frame(phase):
         t = i / (N - 1)
         x = 68 - t * 60
         y = 44 + bob - math.sin(t * math.pi * 0.9) * 22 - t * 8 + math.sin(t * 6 + wag) * 2.0 * (phase is not None)
-        pts.append((x, y, 8.0 - t * 5.8))
+        pts.append((x, y, 5.0 - t * 3.7))
     for x, y, r in pts:
         _disc(c, 1, x, y, r)
     for i, (x, y, r) in enumerate(pts):
@@ -85,7 +85,7 @@ def frame(phase):
     # torso: hunched
     for i in range(70):
         t = i / 69
-        x = 64 + t * 68
+        x = 64 + t * 62
         y = 44 + bob - math.sin(t * math.pi) * 6 - t * 3
         r = 12.5 - abs(t - 0.6) * 6
         _disc(c, 1, x, y, r + 2, r)
@@ -97,17 +97,22 @@ def frame(phase):
     for px in range(76, 128, 9):
         _disc(c, 2, px, 52 + bob, 4, 2.2)
 
-    # head: low wedge, crest, jaw
-    _seg(c, 1, 132, 42 + bob, 160, 50 + bob, 9, 6)
-    _seg(c, 2, 132, 37 + bob, 164, 45 + bob, 7, 4.5)
-    _seg(c, 7, 136, 35 + bob, 158, 41 + bob, 3, 2)
-    _seg(c, 3, 136, 33 + bob, 128, 27 + bob, 2.4, 0.8)        # head horns
-    _seg(c, 3, 142, 34 + bob, 136, 26 + bob, 2.0, 0.6)
-    # mandibles
-    _seg(c, 4, 158, 52 + bob, 165, 59 + bob, 2.2, 1.4)
-    _seg(c, 4, 165, 59 + bob, 161, 64 + bob, 1.4, 0.7)
-    _seg(c, 4, 152, 54 + bob, 156, 61 + bob, 1.8, 1.2)
-    _seg(c, 4, 156, 61 + bob, 152, 65 + bob, 1.2, 0.6)
+    # neck + head: distinct armoured skull, low and forward
+    _seg(c, 1, 124, 44 + bob, 150, 59 + bob, 8, 5.5)
+    _disc(c, 1, 162, 61 + bob, 13, 8)
+    _seg(c, 1, 170, 63 + bob, 184, 67 + bob, 5.5, 2.5)          # snout
+    _seg(c, 2, 142, 47 + bob, 156, 54 + bob, 3, 5)               # crest root over neck
+    _disc(c, 2, 162, 56 + bob, 14, 6)                            # skull plate
+    _seg(c, 2, 170, 59 + bob, 184, 64 + bob, 3.5, 1.5)           # snout plate
+    _disc(c, 7, 160, 54 + bob, 8, 2.5)
+    _seg(c, 3, 148, 50 + bob, 136, 40 + bob, 2.2, 0.6)           # backswept horns
+    _seg(c, 3, 154, 51 + bob, 144, 41 + bob, 2.0, 0.5)
+    # lower jaw + hooked mandibles
+    _seg(c, 4, 164, 68 + bob, 178, 70 + bob, 2.6, 1.6)
+    _seg(c, 4, 180, 67 + bob, 187, 73 + bob, 1.8, 1.2)
+    _seg(c, 4, 187, 73 + bob, 183, 79 + bob, 1.2, 0.6)
+    _seg(c, 4, 174, 70 + bob, 178, 77 + bob, 1.5, 1.0)
+    _seg(c, 4, 178, 77 + bob, 174, 81 + bob, 1.0, 0.5)
 
     # back spines (raked backwards, longer over the shoulders)
     for i, x in enumerate(range(70, 140, 7)):
@@ -128,14 +133,16 @@ def frame(phase):
     img[(c.lab == 7) & (n > 0.9)] = hx("#596031")
     img[(c.lab == 1) & (n > 0.9)] = hx("#3b2d24")
     # dim bioluminescent spots along flank, head and tail
-    spots = [(90, 50), (96, 52), (102, 50), (108, 52), (114, 50), (146, 44), (150, 46), (52, 38), (40, 34), (28, 28), (18, 22)]
+    spots = [(90, 50), (96, 52), (102, 50), (108, 52), (114, 50), (160, 64), (165, 65), (154, 62), (52, 38), (40, 34), (28, 28), (18, 22)]
     for (x, y) in spots:
         yy = y + bob
         if c.lab[yy, x] in (1, 2):
             img[yy, x] = hx("#3f6f6a")
             img[yy, x + 1] = hx("#2e5450")
-    img[44 + bob, 154:156] = hx("#5a8a84")   # eye
-    img[45 + bob, 154] = hx("#2e5450")
+    img[59 + bob, 171:173] = hx("#5a8a84")   # eye
+    img[60 + bob, 171] = hx("#2e5450")
+    for tx_ in range(168, 180, 3):           # teeth
+        img[67 + bob, tx_] = hx("#8a8270")
     # ground shadow
     sh = np.zeros_like(img)
     for y in range(GROUND - 6, H):

@@ -95,15 +95,15 @@ def player_frame64(direction, frame):
             _plate(c, 2, x0, 24 + b, x1, 28 + b)
             _plate(c, 9, x0 + 1, 29 + b, x1 - 1, 30 + b)
         # ---------------- helmet
-        c.ellipse(2, 31.5, 14 + b, 9.6, 9.2)
+        c.ellipse(2, 31.5, 16 + b, 7.0, 6.8)
         if front:
-            c.rect(5, 23, 11 + b, 40, 16 + b)                        # visor band
-            c.rect(9, 26, 18 + b, 37, 20 + b)                        # jaw guard
-            c.rect(6, 28, 19 + b, 35, 21 + b)
-            c.rect(9, 31, 4 + b, 32, 10 + b)                         # crest
+            c.rect(5, 26, 14 + b, 37, 17 + b)                        # visor band
+            c.rect(9, 28, 19 + b, 35, 21 + b)                        # jaw guard
+            c.rect(6, 29, 21 + b, 34, 22 + b)
+            c.rect(9, 31, 9 + b, 32, 13 + b)                         # crest
         else:
-            c.rect(9, 31, 5 + b, 32, 20 + b)                         # crest seam
-            c.rect(9, 24, 16 + b, 39, 16 + b)                        # rear rim
+            c.rect(9, 31, 10 + b, 32, 21 + b)                        # crest seam
+            c.rect(9, 26, 19 + b, 37, 19 + b)                        # rear rim
     else:  # ---------------------------------------------------------- side (right)
         sw = {0: -4, 1: 0, 2: 4, 3: 0}.get(ph, 0)
         for (base, sgn, back) in ((28, -1, True), (30, 1, False)):
@@ -126,10 +126,10 @@ def player_frame64(direction, frame):
         _plate(c, 2, 36, 41 + b, 38, 46 + b)                         # front tabard
         c.rect(6, 27, 21 + b, 39, 25 + b)                            # scarf
         # helmet
-        c.ellipse(2, 32, 14 + b, 9.2, 9.2)
-        c.rect(5, 36, 11 + b, 42, 16 + b)                            # visor
-        c.rect(9, 35, 18 + b, 39, 20 + b)                            # jaw guard
-        c.rect(9, 24, 10 + b, 33, 10 + b)                            # helmet seam
+        c.ellipse(2, 32, 16 + b, 6.8, 6.8)
+        c.rect(5, 35, 13 + b, 39, 17 + b)                            # visor
+        c.rect(9, 34, 19 + b, 37, 21 + b)                            # jaw guard
+        c.rect(9, 26, 12 + b, 33, 12 + b)                            # helmet seam
         # arm (near side) + shoulder pad
         sa = {0: 4, 1: 0, 2: -4, 3: 0}.get(ph, 0)
         ax = 29 + sa // 2
@@ -144,12 +144,12 @@ def player_frame64(direction, frame):
     img = c.render()
     # visor glints + scan line
     if direction == "down":
-        for (x, y) in [(26, 12), (27, 12), (34, 13), (37, 12)]:
+        for (x, y) in [(28, 14), (29, 14), (34, 15)]:
             img[y + b, x] = hx("#6fb2a8")
-        img[14 + b, 24:40] = hx("#22524e")
+        img[16 + b, 27:37] = hx("#22524e")
     elif direction == "side":
-        img[12 + b, 39:41] = hx("#6fb2a8")
-        img[14 + b, 37:42] = hx("#22524e")
+        img[14 + b, 37:39] = hx("#6fb2a8")
+        img[16 + b, 36:39] = hx("#22524e")
     # weathering on bone plates: scratches + grime
     rng = np.random.default_rng(len(direction) * 11 + frame)
     n = rng.random((S, S))
