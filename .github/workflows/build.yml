@@ -2,7 +2,7 @@ name: Build & Deploy (Web)
 
 on:
   push:
-    branches: [main]
+    branches: [main, wip-vorschau]
   pull_request:
   workflow_dispatch:
 
