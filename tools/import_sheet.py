@@ -50,3 +50,23 @@ def build(src, dst):
 
 if __name__ == "__main__":
     build(os.path.join(ROOT, "art_src", "jaeger_sheet_ref.jpg"), os.path.join(ROOT, "art", "player.png"))
+
+
+def build_alien(src, dst, width=384):
+    """M87's single Dornläufer pose (faces left, on black) -> transparent, facing right,
+    scaled to `width` px (shown at 0.25 scale in game)."""
+    im = np.asarray(Image.open(src).convert("RGB"))
+    cut = key_black(im, thresh=18)
+    ys, xs = np.nonzero(cut[:, :, 3])
+    cut = cut[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    h = int(cut.shape[0] * width / cut.shape[1])
+    small = np.asarray(Image.fromarray(cut, "RGBA").resize((width, h), Image.LANCZOS)).copy()
+    small[:, :, 3] = np.where(small[:, :, 3] > 110, 255, 0)
+    small = small[:, ::-1]
+    pad = 8
+    out = np.zeros((h + pad, width, 4), np.uint8)
+    out[:h] = small
+    yy, xx = np.mgrid[0:h + pad, 0:width]
+    m = (((xx - width * 0.55) / (width * 0.36)) ** 2 + ((yy - (h - 2)) / 6) ** 2 <= 1) & (out[:, :, 3] == 0)
+    out[m] = (8, 7, 5, 90)
+    Image.fromarray(out, "RGBA").save(dst)

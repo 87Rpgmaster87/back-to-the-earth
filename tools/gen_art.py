@@ -908,8 +908,13 @@ def main():
     else:
         from hunter_hd import gen_player_hd
         save(gen_player_hd(), "player.png")
-    from alien_hd import gen_dornlaeufer
-    save(gen_dornlaeufer(), "dornlaeufer.png")
+    aref = os.path.join(ROOT, "art_src", "dornlaeufer_ref.jpg")
+    if os.path.exists(aref):
+        from import_sheet import build_alien
+        build_alien(aref, os.path.join(ART, "dornlaeufer.png"))
+    else:
+        from alien_hd import gen_dornlaeufer
+        save(gen_dornlaeufer(), "dornlaeufer.png")
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")
     save(strip(gen_debris, 3, 40, 28, 500), "debris.png")
     save(gen_crate(), "crate.png")
