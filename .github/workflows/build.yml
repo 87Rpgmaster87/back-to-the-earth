@@ -54,6 +54,7 @@ jobs:
       - name: Script check (headless run)
         run: |
           godot --headless --quit-after 240 2>&1 | tee run.log
+          godot --headless --quit-after 240 res://scenes/main.tscn 2>&1 | tee -a run.log
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Failed to load script" run.log; then
             echo "::error::Script errors found"; exit 1
           fi

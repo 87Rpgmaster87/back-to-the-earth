@@ -24,6 +24,9 @@ var health := 100
 var bleeding := false
 var dead := false
 var tools: Array = ["Messer"]
+var expert_mode := false
+## chosen crew: [{"idx": int, "alive": bool, "injury": String}] – first alive = player
+var crew: Array = []
 
 
 func _ready() -> void:
@@ -87,3 +90,27 @@ func give_tool(t: String) -> void:
 	if not t in tools:
 		tools.append(t)
 		tools_changed.emit()
+
+
+func start_run(indices: Array) -> void:
+	reset_run()
+	crew = []
+	for i in indices:
+		var c := {"idx": i, "alive": true, "injury": ""}
+		if i == 19:   # pilot: broken ribs from the crash, always
+			c["injury"] = "Rippen gebrochen"
+		crew.append(c)
+	if expert_mode and crew.size() > 0:
+		var v: Dictionary = crew[randi() % crew.size()]
+		if randf() < 0.5:
+			v["alive"] = false
+			v["injury"] = "beim Absturz gestorben"
+		else:
+			v["injury"] = ["Bein gebrochen", "tiefer Schnitt am Arm", "Gehirnerschütterung"][randi() % 3]
+
+
+func leader() -> Dictionary:
+	for c in crew:
+		if c["alive"]:
+			return c
+	return {}

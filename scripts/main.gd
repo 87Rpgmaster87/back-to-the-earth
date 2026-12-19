@@ -6,6 +6,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
 const RobotScript := preload("res://scripts/robot.gd")
+const Crew := preload("res://scripts/crew.gd")
 
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
@@ -61,7 +62,8 @@ const AREA_LINES := {
 
 func _ready() -> void:
 	Game.time_of_day = 0.36
-	Game.reset_run()
+	if Game.crew.is_empty():
+		Game.start_run([0, 5, 10, 17])
 
 	var ground := Sprite2D.new()
 	ground.texture = GROUND
@@ -104,6 +106,12 @@ func _ready() -> void:
 	player.position = MapData.SPAWN
 	world.add_child(player)
 	player.set_camera_limits(MapData.MAP_SIZE)
+	var lead := Game.leader()
+	if not lead.is_empty():
+		player.sprite.self_modulate = Crew.ROSTER[lead["idx"]][5]
+		if lead["injury"] != "":
+			Game.health = 65
+			Game.health_changed.emit(65)
 	var robot := RobotScript.new()
 	robot.target = player
 	robot.position = MapData.SPAWN + Vector2(12, 2)
@@ -138,6 +146,11 @@ func _intro() -> void:
 	await get_tree().create_timer(1.0).timeout
 	Game.say("Notsystem: Absturz überlebt. Glückwunsch. Das war der leichte Teil.")
 	await get_tree().create_timer(5.0).timeout
+	for c in Game.crew:
+		if c["injury"] != "":
+			var r: Array = Crew.ROSTER[c["idx"]]
+			Game.say("Crew-Bericht: %s (%s) – %s." % [r[0], r[1], c["injury"]])
+			await get_tree().create_timer(5.0).timeout
 	Game.say("Es wird dunkel. Die Lampe hilft beim Sehen. Und beim Gesehenwerden.")
 
 
@@ -262,7 +275,8 @@ func _on_died(reason: String) -> void:
 		return
 	await get_tree().create_timer(6.0).timeout
 	Game.reset_run()
-	get_tree().reload_current_scene()
+	Game.crew = []
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
 # ------------------------------------------------------------------ loop

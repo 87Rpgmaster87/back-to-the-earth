@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Back to the Earth"
 config/description="Sci-Fi Survival Roguelike – Prototyp M1"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.082, 0.071, 0.059, 1)
