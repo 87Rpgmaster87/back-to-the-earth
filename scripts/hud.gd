@@ -5,6 +5,7 @@ extends CanvasLayer
 signal lamp_pressed
 signal cycle_pressed
 signal action_pressed
+signal fell_pressed
 
 const STICK_RADIUS := 40.0
 const TEXT_COL := Color("c9bd9f")
@@ -20,6 +21,9 @@ var btn_action: TextureButton
 var prompt_label: Label
 var scrap_label: Label
 var health_label: Label
+var tools_label: Label
+var btn_fell: TextureButton
+var fell_label: Label
 var death_panel: ColorRect
 var death_label: Label
 var bar_bg: ColorRect
@@ -54,6 +58,10 @@ func _ready() -> void:
 	btn_action = _button(preload("res://art/ui_btn_action.png"))
 	btn_action.pressed.connect(func() -> void: action_pressed.emit())
 	btn_action.scale = Vector2(0.9, 0.9)
+	btn_fell = _button(preload("res://art/ui_btn_axe.png"))
+	btn_fell.pressed.connect(func() -> void: fell_pressed.emit())
+	btn_fell.scale = Vector2(0.75, 0.75)
+	btn_fell.visible = false
 
 	btn_full = Button.new()
 	btn_full.text = "Vollbild"
@@ -89,6 +97,12 @@ func _ready() -> void:
 	set_prompt("", false)
 	Game.scrap_changed.connect(func(n: int) -> void: scrap_label.text = "Schrott: %d" % n)
 	health_label = _label(9, TEXT_COL)
+	tools_label = _label(9, TEXT_COL)
+	tools_label.modulate.a = 0.8
+	_on_tools()
+	Game.tools_changed.connect(_on_tools)
+	fell_label = _label(9, TEXT_COL)
+	fell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_on_health(Game.health)
 	Game.health_changed.connect(_on_health)
 	death_panel = ColorRect.new()
@@ -151,6 +165,10 @@ func _layout() -> void:
 	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
 	scrap_label.position = Vector2(10, 36)
 	health_label.position = Vector2(10, 50)
+	tools_label.position = Vector2(10, 64)
+	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
+	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
+	fell_label.size = Vector2(240, 14)
 	if death_panel:
 		death_panel.position = Vector2.ZERO
 		death_panel.size = vp
@@ -202,6 +220,17 @@ func _release_stick() -> void:
 func _on_lamp(on: bool) -> void:
 	lamp_label.text = "LAMPE AN – du bist sichtbar" if on else ""
 	btn_lamp.modulate = Color(1.0, 0.9, 0.7, 1.0) if on else Color(1, 1, 1, 0.8)
+
+
+func _on_tools() -> void:
+	tools_label.text = "Werkzeug: " + ", ".join(PackedStringArray(Game.tools))
+
+
+func set_fell_prompt(text: String, enabled: bool) -> void:
+	fell_label.text = text
+	fell_label.modulate.a = 1.0 if enabled else 0.55
+	btn_fell.visible = text != ""
+	btn_fell.modulate = Color(1, 1, 1, 0.9) if enabled else Color(1, 1, 1, 0.35)
 
 
 func _on_health(hp: int) -> void:

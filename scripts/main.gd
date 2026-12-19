@@ -42,6 +42,7 @@ const AMBIENT_KEYS := [
 var player: CharacterBody2D
 var hud: CanvasLayer
 var actions: Node
+var prop_nodes: Array = []
 var ambient: CanvasModulate
 var world: Node2D
 var lamps: Array[PointLight2D] = []
@@ -87,7 +88,7 @@ func _ready() -> void:
 	_build_walls()
 	_build_bounds()
 	for o in MapData.OBJECTS:
-		_spawn_prop(o[0], o[1], Vector2(o[2], o[3]))
+		prop_nodes.append(_spawn_prop(o[0], o[1], Vector2(o[2], o[3])))
 	# roof: y-sorted at the ship's bottom edge, fades out while the player is inside
 	roof = Sprite2D.new()
 	roof.texture = ROOF_TEX
@@ -118,10 +119,12 @@ func _ready() -> void:
 
 	actions = ActionsScript.new()
 	add_child(actions)
-	actions.setup(self, player, world, MapData.OBJECTS)
+	actions.setup(self, player, world, MapData.OBJECTS, prop_nodes)
 	actions.prompt_changed.connect(hud.set_prompt)
 	actions.progress_changed.connect(hud.set_progress)
 	hud.action_pressed.connect(actions.activate)
+	actions.fell_prompt_changed.connect(hud.set_fell_prompt)
+	hud.fell_pressed.connect(actions.activate_fell)
 	Game.died.connect(_on_died)
 
 	_update_cycle(0.0)
@@ -180,7 +183,7 @@ func _build_bounds() -> void:
 		add_child(body)
 
 
-func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
+func _spawn_prop(type: String, variant: int, pos: Vector2) -> Node2D:
 	var def: Array
 	if PROPS.has(type):
 		def = PROPS[type]
@@ -194,7 +197,7 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 			occ = (col as Vector2) * 0.9
 		def = [load("res://art/flora_%s.png" % type), 3, f[2], col, occ]
 	else:
-		return
+		return null
 	var tex: Texture2D = def[0]
 	var hframes: int = def[1]
 	var pad: int = def[2]
@@ -232,6 +235,7 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 		var osz: Vector2 = def[4]
 		holder.add_child(_occluder(osz, Vector2(0, -osz.y / 2.0 + 2.0)))
 	world.add_child(holder)
+	return holder
 
 
 func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
@@ -374,6 +378,8 @@ func _run_shots() -> void:
 		["10_tag_im_baum", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "tree"],
 		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
 		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
+		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
+		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["13_tot", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "dead"],
 	]
 	for s in shots:
@@ -408,6 +414,23 @@ func _run_shots() -> void:
 					Game.say("Abgerutscht. -31 Gesundheit. Und du blutest. Das riecht man.")
 			"leaves":
 				actions.hide_at({"kind": "leaves", "label": "Laub", "pos": s[3], "mode": "leaves"})
+			"fell", "felled":
+				Game.health = 100
+				Game.bleeding = false
+				Game.health_changed.emit(100)
+				Game.tools = ["Messer", "Notaxt", "Plasmaschneider"]
+				Game.tools_changed.emit()
+				var fb: Dictionary = {}
+				for sp in actions.spots:
+					if sp["kind"] == "fell" and (sp["species"] == "palm") and (fb.is_empty() or (sp["pos"] as Vector2).distance_to(Vector2(1150, 770)) < (fb["pos"] as Vector2).distance_to(Vector2(1150, 770))):
+						fb = sp
+				player.global_position = fb["pos"]
+				if extra == "fell":
+					actions._start(fb, 99.0)
+					actions.busy_t = 50.0
+				else:
+					actions.fell(fb, true)
+					await get_tree().create_timer(1.6).timeout
 			"dead":
 				Game.hurt(999, "Von der Palme gestürzt.")
 			"hide":

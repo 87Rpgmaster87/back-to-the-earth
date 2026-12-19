@@ -4,6 +4,7 @@ extends Node
 
 signal prompt_changed(text: String, enabled: bool)
 signal progress_changed(value: float)   # 0..1, < 0 = hidden
+signal fell_prompt_changed(text: String, enabled: bool)
 
 const MASK_SOLID := 2
 const MASK_SHIP := 4
@@ -11,7 +12,20 @@ const REACH := 20.0
 const HIDE_FLORA := ["bush", "fern", "elephant", "leafy"]
 ## climbable trees -> chance to slip on the way up
 const CLIMB := {"tree": 0.2, "fig": 0.15, "stilt": 0.25, "palm": 0.4}
-const TREE_NAMES := {"tree": "Baum", "fig": "Würgefeige", "stilt": "Stelzenbaum", "palm": "Palme"}
+## felling: seconds per tree type and tool (missing = impossible with that tool)
+const FELL_TIME := {
+	"bamboo": {"Messer": 8.0, "Notaxt": 4.0, "Plasmaschneider": 3.0},
+	"treefern": {"Messer": 12.0, "Notaxt": 5.0, "Plasmaschneider": 4.0},
+	"palm": {"Notaxt": 7.0, "Plasmaschneider": 5.0},
+	"stilt": {"Notaxt": 9.0, "Plasmaschneider": 6.0},
+	"tree": {}, "fig": {},
+}
+## tool -> noise radius (px), chance the tree falls the wrong way
+const TOOL_STATS := {
+	"Messer": [60.0, 0.05], "Notaxt": [230.0, 0.2], "Plasmaschneider": [120.0, 0.35],
+}
+const STUMP := preload("res://art/flora_stump.png")
+const TREE_NAMES := {"bamboo": "Bambus", "treefern": "Baumfarn", "tree": "Baum", "fig": "Würgefeige", "stilt": "Stelzenbaum", "palm": "Palme"}
 
 var main: Node2D
 var player: CharacterBody2D
@@ -26,9 +40,11 @@ var barricades := {}           # id -> StaticBody2D
 var last_prompt := "?"
 var scan_t := 0.0
 var rng := RandomNumberGenerator.new()
+var fell_target: Dictionary = {}
+var last_fell_prompt := "?"
 
 
-func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> void:
+func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array, nodes: Array) -> void:
 	main = main_node
 	player = p
 	world = w
@@ -39,27 +55,30 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array) -> 
 		"line": "Ein Blech. Und ein Zettel: „Nicht öffnen“. Zu spät."})
 	_add("search", "Generator", Vector2(1072, 626), {"scrap": 2,
 		"line": "Generator ausgeschlachtet. Er hat nicht protestiert."})
-	_add("search", "Konsole", Vector2(1133, 613), {"scrap": 1,
-		"line": "Eine Abdeckplatte. Die Konsole sieht jetzt nackt aus."})
+	_add("search", "Konsole", Vector2(1133, 613), {"scrap": 1, "tool": "Notaxt",
+		"line": "Notaxt hinter der Konsole. „Nur im Notfall“. Passt."})
 	_add("search", "Kiste", Vector2(947, 655), {"scrap": 2,
 		"line": "Schrott. Das Einzige, wovon wir genug haben."})
 	_add("search", "Maschine", Vector2(1069, 659), {"scrap": 1,
 		"line": "Eine Platte. Die Maschine piept beleidigt."})
-	_add("search", "Maschine", Vector2(876, 636), {"scrap": 1,
-		"line": "Ein Blech. Der Rest ist festgerostet. Wie meine Laune."})
+	_add("search", "Maschine", Vector2(876, 636), {"scrap": 1, "tool": "Plasmaschneider",
+		"line": "Plasmaschneider. Halb geladen, halb kaputt. Wie wir alle."})
 	_add("search", "Schrank", Vector2(918, 687), {"scrap": 0,
 		"line": "Leer. Jemand war schneller. Oder ordentlicher."})
 	_add("hide", "Spind", Vector2(905, 618), {"mode": "full"})
 	# --- outside: wreck debris = scrap, dense plants = hiding spots
-	for o in objects:
+	for i in objects.size():
+		var o: Array = objects[i]
 		var pos := Vector2(o[2], o[3])
+		if FELL_TIME.has(o[0]) and nodes[i] != null:
+			_add("fell", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"species": o[0], "node": nodes[i], "base": pos})
 		if o[0] == "debris":
 			_add("search", "Wrackteil", pos + Vector2(0, 6), {"scrap": 2,
 				"line": "Ein Stück Schiff. Es war mal wichtig. Jetzt ist es Barrikade."})
 		elif o[0] in HIDE_FLORA:
 			_add("hide", "Dickicht", pos + Vector2(0, -2), {"mode": "plants"})
 		elif CLIMB.has(o[0]):
-			_add("climb", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"slip": CLIMB[o[0]], "base": pos})
+			_add("climb", TREE_NAMES[o[0]], pos + Vector2(0, 8), {"slip": CLIMB[o[0]], "base": pos, "node": nodes[i]})
 	# --- openings
 	_add("barricade", "Luke", Vector2(992, 699), {"id": "hatch", "cost": 3,
 		"rect": Rect2(976, 704, 32, 14), "tex": "res://art/barricade_hatch.png",
@@ -104,15 +123,25 @@ func _process(delta: float) -> void:
 func _update_target() -> void:
 	if not hidden_in.is_empty():
 		_set_prompt("Runterklettern" if hidden_in["kind"] == "climb" else "Rauskommen", true)
+		fell_target = {}
+		_update_fell_prompt()
 		return
 	var best: Dictionary = {}
 	var best_d := REACH
 	var p := player.global_position
+	var fbest: Dictionary = {}
+	var fbest_d := REACH
 	for s in spots:
 		var d := p.distance_to(s["pos"])
-		if d < best_d:
+		if s["kind"] == "fell":
+			if d < fbest_d:
+				fbest_d = d
+				fbest = s
+		elif d < best_d:
 			best_d = d
 			best = s
+	fell_target = fbest
+	_update_fell_prompt()
 	if best.is_empty() and not main.inside_hull(p) and not Game.dead:
 		best = {"kind": "leaves", "label": "Laub", "pos": p, "done": false, "mode": "leaves"}
 	current = best
@@ -129,6 +158,8 @@ func _update_target() -> void:
 			txt = "Verstecken: %s" % best["label"]
 		"leaves":
 			txt = "Mit Laub bedecken"
+		"log":
+			txt = "Stamm bewegen (zu zweit)"
 		"climb":
 			txt = "Klettern: %s (%d %% Absturz)" % [best["label"], int(float(best["slip"]) * 100.0)]
 		"barricade":
@@ -152,6 +183,8 @@ func _set_prompt(text: String, enabled: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		activate()
+	elif event.is_action_pressed("fell"):
+		activate_fell()
 
 
 func activate() -> void:
@@ -175,6 +208,8 @@ func activate() -> void:
 			_start(s, 2.5)
 		"climb":
 			_start(s, 2.0)
+		"log":
+			Game.say("Allein bewegt der sich keinen Zentimeter. Zu zweit, sobald die Crew da ist.")
 		"barricade":
 			if barricades.has(s["id"]):
 				_start(s, 1.5)
@@ -201,7 +236,11 @@ func _finish(s: Dictionary) -> void:
 		"search":
 			s["done"] = true
 			Game.add_scrap(int(s["scrap"]))
+			if s.has("tool"):
+				Game.give_tool(s["tool"])
 			Game.say(s["line"])
+		"fell":
+			fell(s)
 		"leaves":
 			hide_at(s)
 		"climb":
@@ -306,3 +345,128 @@ func spot_by_label(label: String) -> Dictionary:
 		if s["label"] == label:
 			return s
 	return {}
+
+
+# ------------------------------------------------------------------ felling
+func best_tool(species: String) -> String:
+	var times: Dictionary = FELL_TIME[species]
+	var best := ""
+	for t in Game.tools:
+		if times.has(t) and (best == "" or float(times[t]) < float(times[best])):
+			best = t
+	return best
+
+
+func _update_fell_prompt() -> void:
+	var txt := ""
+	var ok := false
+	if not fell_target.is_empty() and busy.is_empty():
+		var sp: String = fell_target["species"]
+		var tool := best_tool(sp)
+		if (FELL_TIME[sp] as Dictionary).is_empty():
+			txt = "%s: zu dick zum Fällen" % fell_target["label"]
+		elif tool == "":
+			txt = "Fällen: %s (Messer reicht nicht)" % fell_target["label"]
+		else:
+			txt = "Fällen: %s (%s, %ds)" % [fell_target["label"], tool, int(FELL_TIME[sp][tool])]
+			ok = true
+	var key := "%s|%s" % [txt, ok]
+	if key != last_fell_prompt:
+		last_fell_prompt = key
+		fell_prompt_changed.emit(txt, ok)
+
+
+func activate_fell() -> void:
+	if Game.dead or not hidden_in.is_empty() or not busy.is_empty() or fell_target.is_empty():
+		return
+	var s := fell_target
+	var tool := best_tool(s["species"])
+	if (FELL_TIME[s["species"]] as Dictionary).is_empty():
+		Game.say("Der ist zu dick. Mit dem Werkzeug hier: nächste Woche.")
+		return
+	if tool == "":
+		Game.say("Mit dem Messer? Da bin ich alt, bevor der fällt. Such eine Axt.")
+		return
+	s["tool"] = tool
+	_start(s, float(FELL_TIME[s["species"]][tool]))
+	Game.say("%s… das hört man weit." % ("Hack, hack" if tool == "Notaxt" else ("Zzzzt" if tool == "Plasmaschneider" else "Säg, säg")))
+
+
+## Fell a tree: noise, falls away from the player – or the wrong way.
+func fell(s: Dictionary, force_away := false) -> void:
+	var tool: String = s.get("tool", "Notaxt")
+	var stats: Array = TOOL_STATS[tool]
+	var holder: Node2D = s["node"]
+	var base: Vector2 = s["base"]
+	var away := signf(base.x - player.global_position.x)
+	if away == 0.0:
+		away = 1.0
+	var wrong := not force_away and rng.randf() < float(stats[1])
+	var dir := -away if wrong else away
+	# remove the tree's spots (fell + climb) and its collision/shadow
+	var keep: Array[Dictionary] = []
+	for x in spots:
+		if x.get("node") != holder:
+			keep.append(x)
+	spots = keep
+	for c in holder.get_children():
+		if not c is Sprite2D:
+			c.queue_free()
+	var spr: Sprite2D
+	for c in holder.get_children():
+		if c is Sprite2D:
+			spr = c
+	var length := 40.0
+	if spr:
+		length = spr.texture.get_height() * 0.8
+	# noise
+	Game.noise.emit(base, float(stats[0]))
+	_noise_ring(base, float(stats[0]))
+	var tw := create_tween()
+	tw.tween_property(holder, "rotation", dir * PI * 0.47, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(holder, "modulate", Color(0.82, 0.8, 0.74), 0.2)
+	# stump
+	var stump := Sprite2D.new()
+	stump.texture = STUMP
+	stump.hframes = 3
+	stump.centered = false
+	stump.scale = Vector2(0.6, 0.6)
+	stump.offset = Vector2(-22, -36)
+	stump.position = base + Vector2(0, 1)
+	stump.light_mask = MASK_SOLID
+	world.add_child(stump)
+	_add("log", "Stamm", base + Vector2(dir * length * 0.5, 4), {"node": null})
+	if wrong:
+		var dx := player.global_position.x - base.x
+		var hit := signf(dx) == dir and absf(dx) < length and absf(player.global_position.y - base.y) < 18.0
+		await tw.finished
+		if hit:
+			if rng.randf() < 0.1:
+				Game.hurt(999, "Vom eigenen Baum erschlagen.")
+			else:
+				var dmg := rng.randi_range(20, 50)
+				Game.hurt(dmg, "Vom eigenen Baum erschlagen.")
+				Game.say("Falsche Richtung! Der Baum hat dich erwischt. -%d Gesundheit." % dmg)
+		else:
+			Game.say("Falsche Richtung. Knapp. Sehr knapp.")
+	else:
+		Game.say("Baum fällt. Und der ganze Dschungel weiß jetzt, wo du bist.")
+
+
+func _noise_ring(pos: Vector2, radius: float) -> void:
+	var ring := Line2D.new()
+	ring.width = 1.5
+	ring.default_color = Color(0.85, 0.7, 0.45, 0.7)
+	ring.position = pos
+	ring.z_index = 50
+	main.add_child(ring)
+	var set_r := func(r: float) -> void:
+		var pts := PackedVector2Array()
+		for i in 49:
+			pts.append(Vector2.from_angle(i * TAU / 48.0) * r)
+		ring.points = pts
+	set_r.call(8.0)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_method(set_r, 8.0, radius, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, 1.4)
+	tw.chain().tween_callback(ring.queue_free)

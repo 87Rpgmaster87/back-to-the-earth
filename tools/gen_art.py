@@ -552,6 +552,17 @@ def gen_ui():
     button(moon_icon, "ui_btn_cycle.png")
     button(hand_icon, "ui_btn_action.png")
 
+    def axe_icon(img):
+        col = (*hx("#c9bd9f")[:3], 255)
+        wood = (*hx("#8f7249")[:3], 255)
+        for i in range(22):                      # handle, diagonal
+            x, y = 17 + i, 39 - i
+            img[y:y + 3, x:x + 3] = wood
+        img[14:26, 30:36] = col                  # blade
+        img[12:28, 36:40] = col
+        img[13:27, 40:42] = col
+    button(axe_icon, "ui_btn_axe.png")
+
 
 def gen_leaf_pile(w=30, h=20, seed=11):
     """Mound of fallen leaves the player hides under (1:1 world px)."""

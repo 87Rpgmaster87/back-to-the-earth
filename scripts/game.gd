@@ -6,6 +6,9 @@ signal lamp_changed(on: bool)
 signal scrap_changed(amount: int)
 signal health_changed(hp: int)
 signal died(reason: String)
+signal tools_changed
+## Noise event (pos, radius in px): aliens will react in M2.
+signal noise(pos: Vector2, radius: float)
 
 ## Virtual-stick direction, written by the HUD, read by the player.
 var stick_vector := Vector2.ZERO
@@ -20,6 +23,7 @@ var health := 100
 ## Fresh wound: blood attracts aliens (M2).
 var bleeding := false
 var dead := false
+var tools: Array = ["Messer"]
 
 
 func _ready() -> void:
@@ -30,6 +34,7 @@ func _ready() -> void:
 	_add_action("toggle_lamp", [KEY_F, KEY_SPACE])
 	_add_action("toggle_cycle", [KEY_N])
 	_add_action("interact", [KEY_E, KEY_ENTER])
+	_add_action("fell", [KEY_R])
 
 
 func _add_action(action: String, keys: Array) -> void:
@@ -73,5 +78,12 @@ func reset_run() -> void:
 	health = 100
 	bleeding = false
 	dead = false
+	tools = ["Messer"]
 	player_hidden = false
 	day = 1
+
+
+func give_tool(t: String) -> void:
+	if not t in tools:
+		tools.append(t)
+		tools_changed.emit()
