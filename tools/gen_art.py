@@ -548,7 +548,7 @@ def gen_ui():
 TILE = 32
 MW, MH = 64, 40  # tiles
 PW, PH = MW * TILE, MH * TILE
-T = 16  # wall thickness
+T = 8  # wall thickness
 
 # Small scout ship, crew of 4 barely fits. Rooms = floor rects (outer bounds).
 MAIN = (912, 576, 1104, 704)
@@ -629,24 +629,65 @@ def gen_ground(walls):
     n1 = fbm(w, h, 11, cells=(96, 32, 8), weights=(0.45, 0.35, 0.2))
     n2 = fbm(w, h, 23, cells=(64, 24, 6), weights=(0.45, 0.35, 0.2))
     th = np.tile(BAYER4, (h // 4 + 1, w // 4 + 1))[:h, :w]
-    moss = np.array(MOSS, np.uint8)[dither_ramp(np.clip((n1 - 0.2) * 1.7, 0, 1), MOSS)]
-    litter = np.array(LITTER, np.uint8)[dither_ramp(np.clip((n1 - 0.2) * 1.6, 0, 1), LITTER)]
+    yy, xx = np.mgrid[0:h, 0:w]
+    # --- terrain height: rolling hummocks + hollows, flattened under the ship
+    hgt = fbm(w, h, 51, cells=(220, 90, 34), weights=(0.5, 0.33, 0.17))
+    cx, cy, cr = CLEARING
+    flat = np.clip((np.sqrt(((xx - cx) / 1.3) ** 2 + (yy - cy) ** 2) - cr * 0.6) / 120.0, 0, 1)
+    hgt = 0.5 + (hgt - 0.5) * flat
+    # hillshade, light from top-left
+    gx = np.zeros_like(hgt)
+    gy = np.zeros_like(hgt)
+    gx[:, 2:-2] = hgt[:, 4:] - hgt[:, :-4]
+    gy[2:-2, :] = hgt[4:, :] - hgt[:-4, :]
+    shade = np.clip(-(gx * 0.8 + gy * 1.0) * 45.0, -1, 1)
+    self_v = np.clip(0.45 + (n1 - 0.5) * 0.45 + shade * 0.6 + (hgt - 0.5) * 0.6, 0, 1)
+    moss = np.array(MOSS, np.uint8)[dither_ramp(self_v, MOSS)]
+    litter = np.array(LITTER, np.uint8)[dither_ramp(self_v, LITTER)]
     is_litter = (n2 + (th - 0.5) * 0.15) > 0.58
     img = np.where(is_litter[..., None], litter, moss)
 
     td = trail_field(w, h)
     wob = (n2 - 0.5) * 14
     path_m = (td + wob + (th - 0.5) * 4) < 15
-    pathc = np.array(PATH, np.uint8)[dither_ramp(np.clip(n1 * 1.2 - 0.1, 0, 1), PATH)]
+    pathc = np.array(PATH, np.uint8)[dither_ramp(np.clip(self_v * 1.1 - 0.05, 0, 1), PATH)]
     img = np.where(path_m[..., None], pathc, img)
-    yy, xx = np.mgrid[0:h, 0:w]
-
+    # --- puddles in the hollows (dark water, pale rim, a muted sky glint)
+    low = (hgt + (th - 0.5) * 0.01) < 0.255
+    rim = low & ~((np.roll(low, 1, 0) & np.roll(low, -1, 0) & np.roll(low, 1, 1) & np.roll(low, -1, 1)))
+    water = np.array([hx("#0e1412"), hx("#131b18"), hx("#1a2420")], np.uint8)[dither_ramp(np.clip((0.3 - hgt) * 12, 0, 1)[..., ] * 0 + n2, [0, 1, 2])]
+    img = np.where(low[..., None], water, img)
+    shallow = ((hgt + (th - 0.5) * 0.01) < 0.275) & ~low
+    img[shallow] = hx("#1d211a")
+    img[rim] = hx("#2c2a1e")
+    glint = low & ((xx + yy * 2) % 23 == 0) & (n1 > 0.55)
+    img[glint] = hx("#3a4a46")
+    # --- rock ledges on steep crests
+    ledge = (hgt > 0.64) & (shade < -0.3) & ((n2 + (th - 0.5) * 0.2) > 0.45)
+    img[ledge] = hx("#2a2722")
+    ledge_hi = (hgt > 0.64) & (shade > 0.35) & ((n2 + (th - 0.5) * 0.2) > 0.45)
+    img[ledge_hi] = hx("#4a463c")
+    # --- surface roots snaking over the ground
+    rrng = random.Random(17)
+    for _ in range(140):
+        x, y = rrng.uniform(0, w), rrng.uniform(0, h)
+        ang = rrng.uniform(0, math.tau)
+        for t in range(rrng.randint(20, 70)):
+            ang += rrng.uniform(-0.25, 0.25)
+            x += math.cos(ang)
+            y += math.sin(ang) * 0.8
+            ix, iy = int(x), int(y)
+            if 1 <= ix < w - 1 and 1 <= iy < h - 2 and not low[iy, ix]:
+                img[iy, ix] = hx("#3b2f23")
+                img[iy + 1, ix] = hx("#1a140f")
+                if t % 9 == 0:
+                    img[iy - 1, ix] = hx("#54432f")
     rng = random.Random(5)
     # leaf litter + sprouts everywhere (dense)
     leaf_cols = [hx("#3d4a2c"), hx("#4a4a2c"), hx("#2f4430"), hx("#54482f")]
     for _ in range(9000):
         x, y = rng.randrange(2, w - 4), rng.randrange(2, h - 4)
-        if inside_wreck(x, y, 2):
+        if inside_wreck(x, y, 2) or low[y, x] or low[y + 2, x + 2]:
             continue
         k = rng.random()
         if k < 0.55:   # fallen leaf
@@ -683,31 +724,36 @@ def gen_ground(walls):
         m = region_any & (((xx - cx) ** 2 + (yy - cy) ** 2) < (r + n2 * 22 + (th - 0.5) * 10) ** 2)
         img = np.where(m[..., None], moss, img)
 
-    # ---- walls: ribbed hull frames with pipes
+    # ---- walls: slim hull frames – bevelled plate, conduit, rivets
     for (a, b, c_, d) in walls:
         horiz = (c_ - a) >= (d - b)
         img[b:d, a:c_] = WALL[2]
-        for k in range(0, max(c_ - a, d - b), 8):        # ribs
-            if horiz:
-                img[b:d, a + k:a + k + 2] = WALL[3]
-                img[b:d, min(c_ - 1, a + k + 2)] = WALL[1]
-            else:
-                img[b + k:b + k + 2, a:c_] = WALL[3]
-                img[min(d - 1, b + k + 2), a:c_] = WALL[1]
-        if horiz:                                         # pipe + cable along the wall
+        if horiz:
+            img[b, a:c_] = WALL[4]
+            img[b + 1, a:c_] = WALL[3]
+            img[d - 2, a:c_] = WALL[1]
+            img[d - 1, a:c_] = WALL[0]
             mid = b + (d - b) // 2
-            img[mid - 2:mid, a:c_] = hx("#4e5a5c")
-            img[mid - 2, a:c_] = hx("#6e7b7d")
-            img[mid + 2, a:c_] = hx("#5a3e2a")
+            img[mid, a + 1:c_ - 1] = hx("#5c686a")         # conduit
+            for x in range(a + 3, c_ - 2, 12):
+                img[mid - 1:mid + 1, x:x + 2] = WALL[1]     # clamp
+                img[b + 2, x + 6] = WALL[4]                  # rivet
         else:
+            img[b:d, a] = WALL[4]
+            img[b:d, a + 1] = WALL[3]
+            img[b:d, c_ - 2] = WALL[1]
+            img[b:d, c_ - 1] = WALL[0]
             mid = a + (c_ - a) // 2
-            img[b:d, mid - 2:mid] = hx("#4e5a5c")
-            img[b:d, mid - 2] = hx("#6e7b7d")
-            img[b:d, mid + 2] = hx("#5a3e2a")
-        img[b:d, a] = WALL[0]
-        img[b:d, c_ - 1] = WALL[0]
-        img[b, a:c_] = WALL[4]
-        img[d - 1, a:c_] = WALL[0]
+            img[b + 1:d - 1, mid] = hx("#5c686a")
+            for y in range(b + 3, d - 2, 12):
+                img[y:y + 2, mid - 1:mid + 1] = WALL[1]
+                img[y + 6, a + 2] = WALL[4]
+    # floor edge shadow along inner wall faces
+    wallmask = np.zeros((h, w), bool)
+    for (a, b, c_, d) in walls:
+        wallmask[b:d, a:c_] = True
+    sh = region_any & ~wallmask & (np.roll(wallmask, 1, 0) | np.roll(wallmask, 2, 0))
+    img[sh] = (img[sh].astype(np.int32) * 0.7).astype(np.uint8)
     # jagged breach
     rng = random.Random(9)
     for x in range(BREACH[0] - 2, BREACH[1] + 2, 3):
@@ -864,6 +910,8 @@ def main():
     from ship import gen_roof
     roof, roof_pos = gen_roof()
     save(roof, "ship_roof.png")
+    from hunter import gen_player64
+    save(gen_player64(), "player.png")
     from alien import gen_dornlaeufer
     save(gen_dornlaeufer(), "dornlaeufer.png")
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")

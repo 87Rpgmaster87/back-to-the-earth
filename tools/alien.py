@@ -1,6 +1,7 @@
 """'Dornläufer' – armoured, spined jungle predator (after M87's concept art).
 
-Side view facing right, 96x48 frames. gen_dornlaeufer() -> sheet (rows: walk side, 5 frames: idle + 4 walk).
+Double pixel density: 192x96 frames (shown at 0.5 scale in game). Side view facing right.
+gen_dornlaeufer() -> sheet with 5 frames: idle + 4 walk.
 """
 import math
 
@@ -8,8 +9,9 @@ import numpy as np
 
 from gen_art import Canvas, hx
 
-W, H = 96, 48
-GROUND = 44
+K = 2
+W, H = 96 * K, 48 * K
+GROUND = 44 * K
 
 
 def _seg(c, pid, x0, y0, x1, y1, r0, r1):
@@ -17,92 +19,128 @@ def _seg(c, pid, x0, y0, x1, y1, r0, r1):
     for i in range(n + 1):
         t = i / n
         x, y, r = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r0 + (r1 - r0) * t
-        c.ellipse(pid, x, y, max(r, 0.6), max(r, 0.6))
+        _disc(c, pid, x, y, max(r, 0.6))
 
 
-def _leg(c, pid_flesh, pid_plate, pid_claw, hip, knee, foot, thick=2.2):
-    _seg(c, pid_plate, hip[0], hip[1], knee[0], knee[1], thick + 0.8, thick)
-    _seg(c, pid_flesh, knee[0], knee[1], foot[0], foot[1], thick - 0.6, 1.0)
+def _disc(c, pid, cx, cy, r, ry=None):
+    ry = r if ry is None else ry
+    x0, x1 = int(cx - r - 1), int(cx + r + 1)
+    y0, y1 = int(cy - ry - 1), int(cy + ry + 1)
+    for y in range(max(0, y0), min(c.h, y1 + 1)):
+        for x in range(max(0, x0), min(c.w, x1 + 1)):
+            if ((x - cx) / r) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
+                c.lab[y, x] = pid
+
+
+def _leg(c, flesh, plate, claw, hip, knee, ankle, foot, th):
+    _seg(c, plate, *hip, *knee, th + 1.6, th + 0.6)            # armoured thigh
+    _seg(c, flesh, *knee, *ankle, th, th - 1.2)                 # shin
+    _seg(c, flesh, *ankle, *foot, th - 1.4, 1.4)                # foot
     fx, fy = foot
-    c.rect(pid_claw, int(fx) - 1, int(fy), int(fx) + 3, int(fy))
-    c.rect(pid_claw, int(fx) + 3, int(fy) - 1, int(fx) + 3, int(fy) - 1)
+    # three hooked claws
+    for i, dx in enumerate((-3, 1, 5)):
+        _seg(c, claw, fx + dx, fy - 1, fx + dx + 3, fy + 1, 1.2, 0.6)
+    _disc(c, plate, knee[0], knee[1], th + 1.0, th + 0.4)       # knee cap
 
 
 def frame(phase):
-    """phase: None = idle, 0..3 walk."""
     c = Canvas(W, H)
-    c.part(1, "#241c18", "#33271f", "#45362b")    # flesh
-    c.part(2, "#454a26", "#5e6436", "#787f48")    # olive armour plates
-    c.part(3, "#2a2036", "#3e2e52", "#56446c")    # violet spines
-    c.part(4, "#17121a", "#231b28", "#2f2536")    # claws / mandibles
-    c.part(5, "#18130f", "#211a15", "#2c231c")    # far legs (in shadow)
-    c.part(6, "#3a3e20", "#4a5029", "#5c6434")    # far leg plates
+    c.part(1, "#221a16", "#31251e", "#43342a")    # flesh
+    c.part(2, "#40451f", "#596031", "#737c44")    # olive armour plates
+    c.part(3, "#251d31", "#3a2b4d", "#54426a")    # violet spines
+    c.part(4, "#141016", "#211923", "#2e2433")    # claws / mandibles
+    c.part(5, "#16110e", "#1f1813", "#2a211a")    # far legs (shadow)
+    c.part(6, "#33381b", "#434924", "#535b2e")    # far leg plates
+    c.part(7, "#4c5228", "#666e38", "#838d4c")    # highlight plates (back)
 
-    bob = 0 if phase is None else (1 if phase in (1, 3) else 0)
-    sw = [0, 4, 0, -4][phase] if phase is not None else 0
+    bob = 0 if phase is None else (2 if phase in (1, 3) else 0)
+    sw = [0, 8, 0, -8][phase] if phase is not None else 0
+    wag = phase if phase is not None else 0
 
-    # far legs first (behind body)
-    _leg(c, 5, 6, 4, (62, 26 + bob), (70 - sw, 33), (66 - sw, GROUND - 1))
-    _leg(c, 5, 6, 4, (36, 26 + bob), (30 + sw, 33), (38 + sw, GROUND - 1))
+    # far legs
+    _leg(c, 5, 6, 4, (124, 52 + bob), (140 - sw, 64), (134 - sw, 76), (138 - sw, GROUND - 2), 4.2)
+    _leg(c, 5, 6, 4, (72, 52 + bob), (58 + sw, 64), (66 + sw, 76), (72 + sw, GROUND - 2), 4.2)
 
-    # tail: rises from the hips, long and segmented, hooked tip
+    # tail
     pts = []
-    for i in range(28):
-        t = i / 27
-        x = 34 - t * 30
-        y = 22 + bob - math.sin(t * math.pi * 0.9) * 10 - t * 4 + (math.sin(t * 6 + (phase or 0)) * 1.2 if phase is not None else 0)
-        pts.append((x, y, 4.0 - t * 2.8))
+    N = 60
+    for i in range(N):
+        t = i / (N - 1)
+        x = 68 - t * 60
+        y = 44 + bob - math.sin(t * math.pi * 0.9) * 22 - t * 8 + math.sin(t * 6 + wag) * 2.0 * (phase is not None)
+        pts.append((x, y, 8.0 - t * 5.8))
     for x, y, r in pts:
-        c.ellipse(1, x, y, r, r)
+        _disc(c, 1, x, y, r)
     for i, (x, y, r) in enumerate(pts):
-        if i % 3 == 0:
-            c.ellipse(2, x, y - r * 0.4, r * 0.9, r * 0.6)
+        if i % 5 == 0:
+            _disc(c, 2, x, y - r * 0.35, r * 0.95, r * 0.7)
+    for i, (x, y, r) in enumerate(pts):            # small tail spines
+        if i % 5 == 2 and i < N - 6:
+            _seg(c, 3, x, y - r * 0.8, x + 2, y - r * 0.8 - 5 + i * 0.03, 1.4, 0.5)
     tx, ty, _ = pts[-1]
-    _seg(c, 3, tx, ty, tx - 2, ty - 5, 1.6, 0.9)
-    _seg(c, 3, tx - 2, ty - 5, tx + 2, ty - 9, 0.9, 0.6)
+    _seg(c, 3, tx, ty, tx - 4, ty - 10, 3.0, 2.0)  # hooked stinger
+    _seg(c, 3, tx - 4, ty - 10, tx + 2, ty - 18, 2.0, 0.8)
+    _seg(c, 3, tx + 2, ty - 18, tx + 7, ty - 17, 0.9, 0.5)
 
-    # torso (hunched, shoulders high)
-    for i in range(30):
-        t = i / 29
-        x = 32 + t * 34
-        y = 22 + bob - math.sin(t * math.pi) * 3 - t * 1.5
-        r = 6.2 - abs(t - 0.6) * 3
-        c.ellipse(1, x, y, r + 1, r)
-    # armour plates
-    c.ellipse(2, 40, 18 + bob, 7, 4)
-    c.ellipse(2, 52, 17 + bob, 6, 4)
-    c.ellipse(2, 62, 18 + bob, 6, 4.5)
-    # head: low wedge with crest
-    _seg(c, 1, 66, 21 + bob, 80, 25 + bob, 4.5, 3.0)
-    _seg(c, 2, 66, 19 + bob, 82, 23 + bob, 3.5, 2.2)
-    # mandibles (hooked)
-    _seg(c, 4, 80, 26 + bob, 84, 31 + bob, 1.2, 0.8)
-    _seg(c, 4, 84, 31 + bob, 82, 34 + bob, 0.8, 0.6)
-    _seg(c, 4, 77, 27 + bob, 79, 32 + bob, 1.0, 0.7)
+    # torso: hunched
+    for i in range(70):
+        t = i / 69
+        x = 64 + t * 68
+        y = 44 + bob - math.sin(t * math.pi) * 6 - t * 3
+        r = 12.5 - abs(t - 0.6) * 6
+        _disc(c, 1, x, y, r + 2, r)
+    # armour plates (overlapping, back highlight layer)
+    for (px, py, rx, ry) in [(78, 36, 13, 8), (100, 33, 12, 8), (122, 35, 12, 9)]:
+        _disc(c, 2, px, py + bob, rx, ry)
+        _disc(c, 7, px - 2, py - 3 + bob, rx * 0.65, ry * 0.45)
+    # belly plates
+    for px in range(76, 128, 9):
+        _disc(c, 2, px, 52 + bob, 4, 2.2)
 
-    # back spines (raked backwards)
-    for i, x in enumerate(range(36, 68, 4)):
-        hgt = 5 + (3 if 44 <= x <= 60 else 0) + (i % 2)
-        base_y = 15 + bob - (1 if 44 <= x <= 62 else 0)
-        for k in range(hgt):
-            w = max(0, 1.6 - k * 0.3)
-            c.rect(3, int(x - k * 0.7 - w), base_y - k, int(x - k * 0.7 + w), base_y - k)
+    # head: low wedge, crest, jaw
+    _seg(c, 1, 132, 42 + bob, 160, 50 + bob, 9, 6)
+    _seg(c, 2, 132, 37 + bob, 164, 45 + bob, 7, 4.5)
+    _seg(c, 7, 136, 35 + bob, 158, 41 + bob, 3, 2)
+    _seg(c, 3, 136, 33 + bob, 128, 27 + bob, 2.4, 0.8)        # head horns
+    _seg(c, 3, 142, 34 + bob, 136, 26 + bob, 2.0, 0.6)
+    # mandibles
+    _seg(c, 4, 158, 52 + bob, 165, 59 + bob, 2.2, 1.4)
+    _seg(c, 4, 165, 59 + bob, 161, 64 + bob, 1.4, 0.7)
+    _seg(c, 4, 152, 54 + bob, 156, 61 + bob, 1.8, 1.2)
+    _seg(c, 4, 156, 61 + bob, 152, 65 + bob, 1.2, 0.6)
+
+    # back spines (raked backwards, longer over the shoulders)
+    for i, x in enumerate(range(70, 140, 7)):
+        long = 1.0 + 0.8 * math.exp(-((x - 106) / 22.0) ** 2)
+        hgt = (9 + (i % 3) * 3) * long
+        base_y = 30 + bob - 3 * math.exp(-((x - 110) / 30.0) ** 2)
+        _seg(c, 3, x, base_y + 3, x - hgt * 0.6, base_y - hgt, 2.0, 0.4)
+
     # near legs
-    _leg(c, 1, 2, 4, (60, 24 + bob), (68 + sw, 32), (62 + sw, GROUND))
-    _leg(c, 1, 2, 4, (38, 24 + bob), (32 - sw, 33), (40 - sw, GROUND))
+    _leg(c, 1, 2, 4, (122, 50 + bob), (138 + sw, 62), (130 + sw, 76), (134 + sw, GROUND), 5.0)
+    _leg(c, 1, 2, 4, (74, 50 + bob), (60 - sw, 64), (68 - sw, 76), (74 - sw, GROUND), 5.0)
 
     img = c.render()
-    # dim bioluminescent spots (muted teal – visible only up close)
-    for (x, y) in [(44, 24), (48, 25), (52, 24), (56, 25), (73, 22), (75, 23), (26, 20), (20, 18), (14, 15)]:
+    # plate seams / cracks
+    rng = np.random.default_rng(5 + (phase or 0))
+    n = rng.random((H, W))
+    img[(c.lab == 2) & (n > 0.94)] = hx("#40451f")
+    img[(c.lab == 7) & (n > 0.9)] = hx("#596031")
+    img[(c.lab == 1) & (n > 0.9)] = hx("#3b2d24")
+    # dim bioluminescent spots along flank, head and tail
+    spots = [(90, 50), (96, 52), (102, 50), (108, 52), (114, 50), (146, 44), (150, 46), (52, 38), (40, 34), (28, 28), (18, 22)]
+    for (x, y) in spots:
         yy = y + bob
         if c.lab[yy, x] in (1, 2):
             img[yy, x] = hx("#3f6f6a")
-    img[22 + bob, 78] = hx("#5a8a84")     # eye
+            img[yy, x + 1] = hx("#2e5450")
+    img[44 + bob, 154:156] = hx("#5a8a84")   # eye
+    img[45 + bob, 154] = hx("#2e5450")
     # ground shadow
     sh = np.zeros_like(img)
-    for y in range(GROUND - 3, H):
+    for y in range(GROUND - 6, H):
         for x in range(W):
-            if ((x - 50) / 30) ** 2 + ((y - GROUND) / 2.5) ** 2 <= 1:
+            if ((x - 100) / 60) ** 2 + ((y - GROUND) / 5) ** 2 <= 1:
                 sh[y, x] = (6, 6, 5, 90)
     a = img[:, :, 3:4] > 0
     return np.where(a, img, sh)
