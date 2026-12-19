@@ -18,8 +18,8 @@ var crew_box: Control
 var expert_btn: Button
 var cards: Array[Button] = []
 var chosen: Array[int] = []
-var detail_name: Label
-var detail_text: Label
+var scroll: ScrollContainer
+var slot_labels: Array[Label] = []
 var count_label: Label
 var go_btn: Button
 
@@ -162,75 +162,79 @@ func _portrait(tint: Color, small: bool) -> TextureRect:
 
 
 func _build_crew() -> void:
-	var head := _label(crew_box, "Wähle deine Crew (4 von 20) · der Roboter kommt sowieso mit", 11, TEXT_COL)
-	head.position = Vector2(10, 6)
-	var cw := 120.0
-	var ch := 50.0
+	var head := _label(crew_box, "Wähle deine Crew (4 von 20)", 12, TEXT_COL)
+	head.position = Vector2(12, 6)
+
+	scroll = ScrollContainer.new()
+	scroll.position = Vector2(10, 28)
+	scroll.size = Vector2(452, 326)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
+	crew_box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	list.custom_minimum_size = Vector2(440, 0)
+	scroll.add_child(list)
 	for i in Crew.ROSTER.size():
 		var c: Array = Crew.ROSTER[i]
-		var b := _button(crew_box, "", 8)
-		b.position = Vector2(10 + (i % 5) * (cw + 4), 26 + (i / 5) * (ch + 4))
-		b.size = Vector2(cw, ch)
+		var b := _button(list, "", 8)
+		b.custom_minimum_size = Vector2(440, 74)
 		var kid: bool = c[1] == "Kind"
 		var p := _portrait(c[5], kid)
-		p.position = Vector2(2, 7) + (Vector2(4, 8) if kid else Vector2.ZERO)
+		p.size = Vector2(56, 56) * (0.75 if kid else 1.0)
+		p.position = Vector2(4, 9) + (Vector2(7, 14) if kid else Vector2.ZERO)
 		b.add_child(p)
-		var n := _label(b, c[0], 8, TEXT_COL)
-		n.position = Vector2(38, 8)
-		n.size = Vector2(cw - 40, 12)
-		n.clip_text = true
-		var r := _label(b, c[1], 8, DIM_COL)
-		r.position = Vector2(38, 24)
+		var n := _label(b, "%s · %s" % [c[0], c[1]], 11, TEXT_COL)
+		n.position = Vector2(66, 4)
+		var al := _label(b, "Eigenart: %s" % c[4], 9, WARN_COL)
+		al.position = Vector2(66, 21)
+		var t := _label(b, "Stärke: %s\nSchwäche: %s" % [c[2], c[3]], 8, DIM_COL)
+		t.position = Vector2(66, 37)
+		t.size = Vector2(368, 34)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.pressed.connect(_toggle.bind(i))
-		b.mouse_entered.connect(_show_detail.bind(i))
 		cards.append(b)
 
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", _style(PANEL_COL, Color("5a5446")))
-	panel.position = Vector2(10, 244)
-	panel.size = Vector2(496, 70)
+	panel.position = Vector2(472, 28)
+	panel.size = Vector2(158, 254)
 	crew_box.add_child(panel)
-	detail_name = _label(panel, "", 11, WARN_COL)
-	detail_name.position = Vector2(8, 4)
-	detail_text = _label(panel, "Tippe auf eine Karte, um sie zu wählen.", 9, TEXT_COL)
-	detail_text.position = Vector2(8, 22)
-
+	var ph := _label(panel, "Deine Crew", 11, WARN_COL)
+	ph.position = Vector2(8, 4)
+	for k in PICK:
+		var sl := _label(panel, "", 9, TEXT_COL)
+		sl.position = Vector2(8, 26 + k * 34)
+		sl.size = Vector2(144, 30)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		slot_labels.append(sl)
 	var robo := TextureRect.new()
 	var ra := AtlasTexture.new()
 	ra.atlas = ROBOT
 	ra.region = Rect2(0, 0, 48, 48)
 	robo.texture = ra
-	robo.position = Vector2(536, 246)
+	robo.position = Vector2(8, 170)
 	robo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	crew_box.add_child(robo)
-	var rl := _label(crew_box, "Roboter\n(immer dabei)", 8, DIM_COL)
-	rl.position = Vector2(518, 292)
-	rl.size = Vector2(84, 24)
-	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(robo)
+	var rl := _label(panel, "+ Roboter", 9, DIM_COL)
+	rl.position = Vector2(60, 186)
+	count_label = _label(panel, "", 9, DIM_COL)
+	count_label.position = Vector2(8, 228)
 
-	var back := _button(crew_box, "Zurück", 10)
-	back.position = Vector2(10, 322)
-	back.size = Vector2(90, 28)
+	go_btn = _button(crew_box, "Absturz überleben ›", 10)
+	go_btn.position = Vector2(472, 290)
+	go_btn.size = Vector2(158, 30)
+	go_btn.pressed.connect(_start_game)
+	var back := _button(crew_box, "Zurück", 9)
+	back.position = Vector2(472, 326)
+	back.size = Vector2(158, 24)
 	back.pressed.connect(func() -> void:
 		crew_box.visible = false
 		title_box.visible = true)
-	count_label = _label(crew_box, "", 10, TEXT_COL)
-	count_label.position = Vector2(220, 328)
-	go_btn = _button(crew_box, "Absturz überleben ›", 11)
-	go_btn.position = Vector2(470, 322)
-	go_btn.size = Vector2(160, 28)
-	go_btn.pressed.connect(_start_game)
 	_refresh()
 
 
-func _show_detail(i: int) -> void:
-	var c: Array = Crew.ROSTER[i]
-	detail_name.text = "%s · %s" % [c[0], c[1]]
-	detail_text.text = "Stärke: %s\nSchwäche: %s\nEigenart: %s" % [c[2], c[3], c[4]]
-
-
 func _toggle(i: int) -> void:
-	_show_detail(i)
 	if i in chosen:
 		chosen.erase(i)
 	elif chosen.size() < PICK:
@@ -241,9 +245,16 @@ func _toggle(i: int) -> void:
 func _refresh() -> void:
 	for i in cards.size():
 		var sel := i in chosen
-		var b := cards[i]
 		var border := WARN_COL if sel else Color("5a5446")
-		b.add_theme_stylebox_override("normal", _style(Color(0.2, 0.16, 0.11, 0.95) if sel else PANEL_COL, border, 2 if sel else 1))
+		cards[i].add_theme_stylebox_override("normal", _style(Color(0.2, 0.16, 0.11, 0.95) if sel else PANEL_COL, border, 2 if sel else 1))
+	for k in PICK:
+		if k < chosen.size():
+			var c: Array = Crew.ROSTER[chosen[k]]
+			slot_labels[k].text = "%d. %s\n    %s%s" % [k + 1, c[0], c[1], "  (Spielfigur)" if k == 0 else ""]
+			slot_labels[k].add_theme_color_override("font_color", TEXT_COL)
+		else:
+			slot_labels[k].text = "%d. –" % (k + 1)
+			slot_labels[k].add_theme_color_override("font_color", DIM_COL)
 	count_label.text = "Gewählt: %d / %d" % [chosen.size(), PICK]
 	go_btn.disabled = chosen.size() != PICK
 	go_btn.modulate.a = 1.0 if chosen.size() == PICK else 0.4
@@ -276,6 +287,7 @@ func _run_shots() -> void:
 	crew_box.visible = true
 	for i in [0, 5, 10, 17]:
 		_toggle(i)
-	_show_detail(17)
 	await _shot("0b_menue_crew")
+	scroll.scroll_vertical = 700
+	await _shot("0c_menue_crew_gescrollt")
 	_start_game()
