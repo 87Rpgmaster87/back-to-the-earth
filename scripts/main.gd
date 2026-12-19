@@ -8,6 +8,10 @@ const HudScript := preload("res://scripts/hud.gd")
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
 const LAMP_TEX := preload("res://art/lamp.png")
+const WALLS_TEX := preload("res://art/walls.png")
+## Light masks: 1 = floor (receives shadows), 2 = walls/props/characters (lit, never shadowed)
+const MASK_FLOOR := 1
+const MASK_SOLID := 2
 
 ## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
 var PROPS := {
@@ -59,6 +63,12 @@ func _ready() -> void:
 	ground.centered = false
 	add_child(ground)
 
+	var walls_overlay := Sprite2D.new()
+	walls_overlay.texture = WALLS_TEX
+	walls_overlay.centered = false
+	walls_overlay.light_mask = MASK_SOLID
+	add_child(walls_overlay)
+
 	var decals := Node2D.new()
 	add_child(decals)
 
@@ -108,7 +118,6 @@ func _occluder(size: Vector2, centre: Vector2) -> LightOccluder2D:
 	poly.polygon = PackedVector2Array([
 		centre + Vector2(-h.x, -h.y), centre + Vector2(h.x, -h.y),
 		centre + Vector2(h.x, h.y), centre + Vector2(-h.x, h.y)])
-	poly.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE
 	occ.occluder = poly
 	return occ
 
@@ -170,6 +179,7 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 	spr.hframes = hframes
 	spr.frame = variant % hframes
 	spr.centered = false
+	spr.light_mask = MASK_SOLID
 	var fw := tex.get_width() / float(hframes)
 	var fh := tex.get_height()
 	spr.offset = Vector2(roundf(-fw / 2.0), -fh + pad)
@@ -184,6 +194,7 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	var spr := Sprite2D.new()
 	spr.texture = LAMP_TEX
 	spr.position = pos
+	spr.light_mask = MASK_SOLID
 	parent.add_child(spr)
 	var light := PointLight2D.new()
 	light.texture = RADIAL
@@ -192,6 +203,8 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	light.energy = 0.85
 	light.shadow_enabled = true
 	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
+	light.range_item_cull_mask = MASK_FLOOR | MASK_SOLID
+	light.shadow_item_cull_mask = MASK_FLOOR
 	light.position = pos
 	light.set_meta("flicker", flicker)
 	light.set_meta("base", 0.85)

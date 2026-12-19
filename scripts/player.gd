@@ -38,6 +38,7 @@ func _ready() -> void:
 	sprite.sprite_frames = frames
 	sprite.centered = false
 	sprite.offset = Vector2(-16, -30)
+	sprite.light_mask = 2
 	add_child(sprite)
 	sprite.play("idle_down")
 
@@ -48,6 +49,7 @@ func _ready() -> void:
 	glow.color = Color(0.75, 0.72, 0.62)
 	glow.energy = 0.0
 	glow.position = Vector2(0, -12)
+	glow.range_item_cull_mask = 3
 	add_child(glow)
 
 	# Flashlight cone (texture origin = left centre).
@@ -60,6 +62,8 @@ func _ready() -> void:
 	lamp.shadow_filter = Light2D.SHADOW_FILTER_PCF5
 	lamp.shadow_filter_smooth = 1.5
 	lamp.position = Vector2(0, -14)
+	lamp.range_item_cull_mask = 3
+	lamp.shadow_item_cull_mask = 1
 	lamp.enabled = false
 	add_child(lamp)
 

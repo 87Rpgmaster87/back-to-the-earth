@@ -383,7 +383,7 @@ def gen_lights():
     d = np.sqrt((x - S / 2 + 0.5) ** 2 + (y - S / 2 + 0.5) ** 2) / (S / 2)
     a = np.clip(1 - d, 0, 1) ** 1.6
     # posterize for pixel-ish rings
-    a = np.round(a * 10) / 10
+    a = np.round(a * 24) / 24
     img = np.zeros((S, S, 4), np.uint8)
     img[..., :3] = 255
     img[..., 3] = (a * 255).astype(np.uint8)
@@ -400,7 +400,7 @@ def gen_lights():
     dist_f = np.clip(1 - dist, 0, 1) ** 1.2
     near = np.clip(dist * 14, 0, 1)
     a = ang_f * dist_f * near
-    a = np.round(a * 12) / 12
+    a = np.round(a * 24) / 24
     img = np.zeros((H, W, 4), np.uint8)
     img[..., :3] = 255
     img[..., 3] = (a * 255).astype(np.uint8)
@@ -723,6 +723,11 @@ def main():
     walls = wall_rects()
     ground = gen_ground(walls)
     Image.fromarray(ground.astype(np.uint8), "RGBA").convert("RGB").save(os.path.join(ART, "ground.png"))
+    # walls overlay: drawn on top, never shadowed (so walls stay readable at night)
+    ov = np.zeros_like(ground)
+    for (a, b, c_, d) in walls:
+        ov[b:d, a:c_] = ground[b:d, a:c_]
+    Image.fromarray(ov.astype(np.uint8), "RGBA").save(os.path.join(ART, "walls.png"))
     objs = scatter_objects(walls, random.Random(42))
     lamps = [(470, 508, False), (700, 770, True), (840, 508, False), (1060, 558, False), (300, 542, True), (900, 770, False)]
     write_map_data(walls, objs, lamps, (1080, 640))
