@@ -308,6 +308,7 @@ func unhide() -> void:
 # ------------------------------------------------------------------ barricades
 func build_barricade(s: Dictionary) -> void:
 	Game.add_scrap(-int(s["cost"]))
+	Game.barricade_hp.erase(s["id"])
 	var r: Rect2 = s["rect"]
 	if r.grow(6).has_point(player.global_position):
 		player.global_position = s["inside"]
@@ -334,6 +335,17 @@ func build_barricade(s: Dictionary) -> void:
 	world.add_child(body)
 	barricades[s["id"]] = body
 	Game.say("%s dicht. Hält bestimmt. Fast sicher. Ziemlich." % s["label"])
+
+
+## Torn down by an alien: no scrap back.
+func break_barricade(id: String) -> void:
+	if not barricades.has(id):
+		return
+	var body: Node = barricades[id]
+	barricades.erase(id)
+	body.queue_free()
+	_noise_ring((body as Node2D).position, 160.0)
+	Game.noise.emit((body as Node2D).position, 160.0)
 
 
 func open_barricade(s: Dictionary) -> void:

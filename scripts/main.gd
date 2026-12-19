@@ -5,6 +5,7 @@ const MapData := preload("res://scripts/map_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const CharScreenScript := preload("res://scripts/charscreen.gd")
+const AlienScript := preload("res://scripts/alien.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
 const RobotScript := preload("res://scripts/robot.gd")
 const Crew := preload("res://scripts/crew.gd")
@@ -48,6 +49,7 @@ const AMBIENT_KEYS := [
 var player: CharacterBody2D
 var hud: CanvasLayer
 var charscreen: CanvasLayer
+var alien_spawn_cd := 25.0
 var actions: Node
 var prop_nodes: Array = []
 var ambient: CanvasModulate
@@ -311,6 +313,46 @@ func _on_died(reason: String) -> void:
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
+# ------------------------------------------------------------------ aliens
+## Dusk: one Dornläufer, night: two, day: they leave.
+func _alien_director(delta: float) -> void:
+	var t := Game.time_of_day
+	var want := 0
+	if t >= 0.42 and t < 0.55:
+		want = 1
+	elif t >= 0.55 and t < 0.92:
+		want = 2
+	var list := get_tree().get_nodes_in_group("aliens")
+	var active := list.filter(func(a: Node) -> bool: return a.state != "leave")
+	if active.size() > want:
+		for i in active.size() - want:
+			active[i].leave()
+		return
+	alien_spawn_cd -= delta
+	if active.size() < want and alien_spawn_cd <= 0.0 and not Game.dead:
+		alien_spawn_cd = randf_range(20.0, 40.0)
+		var p := Vector2.ZERO
+		for i in 20:
+			var side := randi() % 4
+			p = [Vector2(30, randf_range(100, 1180)), Vector2(2018, randf_range(100, 1180)),
+				Vector2(randf_range(100, 1950), 30), Vector2(randf_range(100, 1950), 1250)][side]
+			if p.distance_to(player.global_position) > 420.0:
+				break
+		spawn_alien(p)
+		if active.is_empty():
+			Game.say("Irgendwo im Dickicht knackt es. Nicht der Wind.")
+
+
+func spawn_alien(p: Vector2) -> Node:
+	var a := AlienScript.new()
+	a.main = self
+	a.player = player
+	a.actions = actions
+	a.position = p
+	world.add_child(a)
+	return a
+
+
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_update_cycle(delta)
@@ -321,6 +363,8 @@ func _process(delta: float) -> void:
 		if l.get_meta("flicker"):
 			var b: float = l.get_meta("base")
 			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
+	if not freeze_time:
+		_alien_director(delta)
 	area_timer -= delta
 	if area_timer <= 0.0:
 		area_timer = 0.25
@@ -428,6 +472,9 @@ func _run_shots() -> void:
 		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
 		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
 		["16_inventar", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "inv"],
+		["17_nacht_alien_jagt", 0.70, true, Vector2(1150, 790), Vector2.DOWN, "alien_hunt"],
+		["18_alien_belagert_luke", 0.70, true, Vector2(992, 662), Vector2.DOWN, "alien_siege"],
+		["19_daemmerung_alien_sucht", 0.45, false, Vector2(990, 760), Vector2.DOWN, "alien_search"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
@@ -443,7 +490,34 @@ func _run_shots() -> void:
 		player.snap_facing(s[4])
 		player.set_lamp(s[2])
 		charscreen.visible = false
+		for a in get_tree().get_nodes_in_group("aliens"):
+			a.queue_free()
 		match extra:
+			"alien_hunt":
+				Game.health = 100
+				Game.bleeding = false
+				Game.injuries = []
+				Game.health_changed.emit(100)
+				var a := spawn_alien(s[3] + Vector2(-80, 6))
+				a.last_seen = s[3]
+				a._go("hunt", s[3])
+			"alien_siege":
+				Game.add_scrap(5)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and sp["id"] == "hatch" and not actions.barricades.has("hatch"):
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+				var a := spawn_alien(Vector2(992, 742))
+				a._start_siege("hatch")
+			"alien_search":
+				var best: Dictionary = {}
+				for sp in actions.spots:
+					if sp["label"] == "Dickicht" and (best.is_empty() or (sp["pos"] as Vector2).distance_to(s[3]) < (best["pos"] as Vector2).distance_to(s[3])):
+						best = sp
+				actions.hide_at(best)
+				var a := spawn_alien((best["pos"] as Vector2) + Vector2(70, -10))
+				a._go("investigate", (best["pos"] as Vector2) + Vector2(30, 0))
+				a.search_t = 30.0
 			"inv":
 				Game.give("medikit")
 				Game.give("kabel", 2)

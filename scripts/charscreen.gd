@@ -119,14 +119,13 @@ func _ready() -> void:
 	title.position = Vector2(8, 4)
 	title.name = "Title"
 	for i in Game.INV_SLOTS:
-		var b := _button("", 8)
+		var b := _button("", 8, rp)
 		b.position = Vector2(10 + (i % 4) * 73, 26 + (i / 4) * 64)
 		b.size = Vector2(68, 60)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.expand_icon = false
 		b.pressed.connect(_select.bind(i))
-		rp.add_child(b)
 		slots.append(b)
 	var det := _panel(Vector2(10, 222), Vector2(288, 96), rp)
 	det_name = _label(det, "", 10, WARN_COL)

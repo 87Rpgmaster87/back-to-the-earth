@@ -36,6 +36,10 @@ const INV_SLOTS := 12
 const PARTS := ["Kopf", "Rumpf", "Linker Arm", "Rechter Arm", "Linkes Bein", "Rechtes Bein"]
 ## chosen crew: [{"idx": int, "alive": bool, "injury": String}] – first alive = player
 var crew: Array = []
+## what the aliens learned this run: hide-spot key -> times seen there
+var alien_memory := {}
+## barricade id -> remaining hits
+var barricade_hp := {}
 
 
 func _ready() -> void:
@@ -95,6 +99,8 @@ func reset_run() -> void:
 	scrap = 0
 	inv = {"messer": 1, "taschenlampe": 1, "verband": 1, "notration": 1, "wasserflasche": 1}
 	injuries = []
+	alien_memory = {}
+	barricade_hp = {}
 	moral = 70
 	health = 100
 	bleeding = false

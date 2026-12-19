@@ -11,6 +11,7 @@ const FRAME := 128
 
 var facing := Vector2.DOWN
 var lamp_on := false
+var hide_mode := ""
 var sprite: AnimatedSprite2D
 var lamp: PointLight2D
 var glow: PointLight2D
@@ -140,6 +141,7 @@ func toggle_lamp() -> void:
 ## "leaves" (under a leaf pile), "tree" (up in the canopy).
 func set_hidden(on: bool, mode: String, at: Vector2) -> void:
 	is_hidden = on
+	hide_mode = mode if on else ""
 	if leaf_pile == null:
 		leaf_pile = Sprite2D.new()
 		leaf_pile.texture = LEAVES
