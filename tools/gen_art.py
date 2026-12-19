@@ -850,7 +850,14 @@ def write_map_data(walls, objs, lamps, spawn):
         "## Ship walls: Rect2(x, y, w, h) – collision + light occluders",
         "const WALLS := [",
     ]
+    from ship import INTERIOR_SOLIDS
+    furn = [tuple(r) for r in INTERIOR_SOLIDS]
     for (a, b, c_, d) in walls:
+        if tuple((a, b, c_, d)) in furn:
+            continue
+        lines.append("\tRect2(%d, %d, %d, %d)," % (a, b, c_ - a, d - b))
+    lines += ["]", "", "## Interior furniture: collision only, no light occluder", "const FURNITURE := ["]
+    for (a, b, c_, d) in furn:
         lines.append("\tRect2(%d, %d, %d, %d)," % (a, b, c_ - a, d - b))
     lines += ["]", "", "## Areas: [name, Rect2]", "const AREAS := ["]
     lines.append('\t["Hauptraum", Rect2(932, 576, 160, 128)],')

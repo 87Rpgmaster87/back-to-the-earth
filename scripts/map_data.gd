@@ -134,6 +134,10 @@ const WALLS := [
 	Rect2(1092, 708, 28, 4),
 	Rect2(888, 712, 88, 4),
 	Rect2(1008, 712, 100, 4),
+]
+
+## Interior furniture: collision only, no light occluder
+const FURNITURE := [
 	Rect2(887, 592, 36, 19),
 	Rect2(866, 604, 18, 24),
 	Rect2(934, 598, 25, 23),

@@ -135,7 +135,7 @@ func _occluder(size: Vector2, centre: Vector2) -> LightOccluder2D:
 
 
 func _build_walls() -> void:
-	for r: Rect2 in MapData.WALLS:
+	for r: Rect2 in MapData.WALLS + MapData.FURNITURE:
 		var body := StaticBody2D.new()
 		body.position = r.position
 		var cs := CollisionShape2D.new()
@@ -144,7 +144,8 @@ func _build_walls() -> void:
 		cs.shape = shape
 		cs.position = r.size / 2.0
 		body.add_child(cs)
-		body.add_child(_occluder(r.size, r.size / 2.0))
+		if r in MapData.WALLS:
+			body.add_child(_occluder(r.size, r.size / 2.0))
 		add_child(body)
 
 
