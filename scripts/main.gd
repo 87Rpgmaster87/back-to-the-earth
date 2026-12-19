@@ -571,7 +571,8 @@ func _run_shots() -> void:
 				Game.bleeding = false
 				Game.injuries = []
 				Game.health_changed.emit(100)
-				var a := spawn_alien(s[3] + Vector2(6, 150))
+				var a := spawn_alien(s[3] + Vector2(62, 34))
+				a.bite_cd = 99.0
 				a.last_seen = s[3]
 				a._go("hunt", s[3])
 			"alien_siege":
