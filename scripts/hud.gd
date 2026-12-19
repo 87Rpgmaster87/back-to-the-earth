@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal lamp_pressed
 signal cycle_pressed
+signal action_pressed
 
 const STICK_RADIUS := 40.0
 const TEXT_COL := Color("c9bd9f")
@@ -15,6 +16,11 @@ var stick_knob: TextureRect
 var btn_lamp: TextureButton
 var btn_cycle: TextureButton
 var btn_full: Button
+var btn_action: TextureButton
+var prompt_label: Label
+var scrap_label: Label
+var bar_bg: ColorRect
+var bar_fill: ColorRect
 var clock_label: Label
 var lamp_label: Label
 var msg_label: Label
@@ -42,6 +48,9 @@ func _ready() -> void:
 	btn_cycle = _button(preload("res://art/ui_btn_cycle.png"))
 	btn_cycle.pressed.connect(func() -> void: cycle_pressed.emit())
 	btn_cycle.scale = Vector2(0.75, 0.75)
+	btn_action = _button(preload("res://art/ui_btn_action.png"))
+	btn_action.pressed.connect(func() -> void: action_pressed.emit())
+	btn_action.scale = Vector2(0.9, 0.9)
 
 	btn_full = Button.new()
 	btn_full.text = "Vollbild"
@@ -59,6 +68,23 @@ func _ready() -> void:
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.modulate.a = 0.0
+	prompt_label = _label(9, TEXT_COL)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	scrap_label = _label(9, TEXT_COL)
+	scrap_label.text = "Schrott: 0"
+	bar_bg = ColorRect.new()
+	bar_bg.color = Color(0.08, 0.07, 0.06, 0.8)
+	bar_bg.size = Vector2(60, 4)
+	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bar_bg)
+	bar_fill = ColorRect.new()
+	bar_fill.color = Color("c79a52")
+	bar_fill.size = Vector2(0, 4)
+	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_bg.add_child(bar_fill)
+	bar_bg.visible = false
+	set_prompt("", false)
+	Game.scrap_changed.connect(func(n: int) -> void: scrap_label.text = "Schrott: %d" % n)
 
 	Game.message.connect(show_message)
 	Game.lamp_changed.connect(_on_lamp)
@@ -103,6 +129,11 @@ func _layout() -> void:
 	btn_lamp.position = Vector2(vp.x - 76, vp.y - 80)
 	btn_cycle.position = Vector2(vp.x - 60, vp.y - 136)
 	btn_full.position = Vector2(vp.x - 64, 8)
+	btn_action.position = Vector2(vp.x - 136, vp.y - 66)
+	prompt_label.position = Vector2(vp.x - 330, vp.y - 84)
+	prompt_label.size = Vector2(240, 14)
+	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
+	scrap_label.position = Vector2(10, 36)
 	clock_label.position = Vector2(10, 8)
 	lamp_label.position = Vector2(10, 22)
 	msg_label.position = Vector2(vp.x * 0.2, vp.y - 54)
@@ -149,6 +180,17 @@ func _release_stick() -> void:
 func _on_lamp(on: bool) -> void:
 	lamp_label.text = "LAMPE AN – du bist sichtbar" if on else ""
 	btn_lamp.modulate = Color(1.0, 0.9, 0.7, 1.0) if on else Color(1, 1, 1, 0.8)
+
+
+func set_prompt(text: String, enabled: bool) -> void:
+	prompt_label.text = text
+	prompt_label.modulate.a = 1.0 if enabled else 0.55
+	btn_action.modulate = Color(1, 1, 1, 0.9) if text != "" and enabled else Color(1, 1, 1, 0.3)
+
+
+func set_progress(v: float) -> void:
+	bar_bg.visible = v >= 0.0
+	bar_fill.size.x = bar_bg.size.x * clampf(v, 0.0, 1.0)
 
 
 func show_message(text: String) -> void:

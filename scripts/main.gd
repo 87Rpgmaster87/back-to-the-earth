@@ -4,6 +4,7 @@ extends Node2D
 const MapData := preload("res://scripts/map_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const ActionsScript := preload("res://scripts/actions.gd")
 
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
@@ -39,6 +40,7 @@ const AMBIENT_KEYS := [
 
 var player: CharacterBody2D
 var hud: CanvasLayer
+var actions: Node
 var ambient: CanvasModulate
 var world: Node2D
 var lamps: Array[PointLight2D] = []
@@ -107,6 +109,13 @@ func _ready() -> void:
 	add_child(hud)
 	hud.lamp_pressed.connect(player.toggle_lamp)
 	hud.cycle_pressed.connect(skip_phase)
+
+	actions = ActionsScript.new()
+	add_child(actions)
+	actions.setup(self, player, world, MapData.OBJECTS)
+	actions.prompt_changed.connect(hud.set_prompt)
+	actions.progress_changed.connect(hud.set_progress)
+	hud.action_pressed.connect(actions.activate)
 
 	_update_cycle(0.0)
 	if "--shots" in OS.get_cmdline_user_args():
@@ -341,12 +350,36 @@ func _run_shots() -> void:
 		["3_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
 		["4_nacht_lampe_innen", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
 		["5_nacht_lampe_dschungel", 0.70, true, Vector2(975, 800), Vector2.DOWN],
+		["6_aktion_kiste", 0.20, false, Vector2(946, 628), Vector2.UP, "progress"],
+		["7_luke_barrikadiert", 0.20, false, Vector2(992, 680), Vector2.DOWN, "hatch"],
+		["8_nacht_versteckt_dickicht", 0.70, false, Vector2(0, 0), Vector2.DOWN, "hide"],
+		["9_riss_barrikadiert_nacht", 0.70, true, Vector2(980, 600), Vector2.UP, "breach"],
 	]
 	for s in shots:
+		var extra: String = s[5] if s.size() > 5 else ""
+		if actions.hidden_in.size() > 0:
+			actions.unhide()
 		Game.time_of_day = s[1]
 		player.global_position = s[3]
 		player.snap_facing(s[4])
 		player.set_lamp(s[2])
+		match extra:
+			"progress":
+				actions._start(actions.spot_by_label("Kiste"), 99.0)
+				actions.busy_t = 60.0
+			"hatch", "breach":
+				actions._end_busy()
+				Game.add_scrap(5)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and sp["id"] == extra:
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+			"hide":
+				var best: Dictionary = {}
+				for sp in actions.spots:
+					if sp["label"] == "Dickicht" and (best.is_empty() or (sp["pos"] as Vector2).distance_to(Vector2(990, 760)) < (best["pos"] as Vector2).distance_to(Vector2(990, 760))):
+						best = sp
+				actions.hide_at(best)
 		for i in 3:
 			await get_tree().process_frame
 		player.camera.reset_smoothing()

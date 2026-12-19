@@ -3,12 +3,17 @@ extends Node
 
 signal message(text: String)
 signal lamp_changed(on: bool)
+signal scrap_changed(amount: int)
 
 ## Virtual-stick direction, written by the HUD, read by the player.
 var stick_vector := Vector2.ZERO
 ## 0..1 over a full day; set by Main.
 var time_of_day := 0.0
 var day := 1
+## Building material from the wreck.
+var scrap := 0
+## True while hiding (read by alien AI in M2).
+var player_hidden := false
 
 
 func _ready() -> void:
@@ -18,6 +23,7 @@ func _ready() -> void:
 	_add_action("move_down", [KEY_S, KEY_DOWN])
 	_add_action("toggle_lamp", [KEY_F, KEY_SPACE])
 	_add_action("toggle_cycle", [KEY_N])
+	_add_action("interact", [KEY_E, KEY_ENTER])
 
 
 func _add_action(action: String, keys: Array) -> void:
@@ -38,3 +44,8 @@ func clock_text() -> String:
 	var h := int(hours)
 	var m := int((hours - h) * 60.0)
 	return "Tag %d · %02d:%02d" % [day, h, m]
+
+
+func add_scrap(n: int) -> void:
+	scrap = maxi(scrap + n, 0)
+	scrap_changed.emit(scrap)

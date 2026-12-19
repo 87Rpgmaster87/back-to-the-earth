@@ -540,8 +540,51 @@ def gen_ui():
                 if math.hypot(x - 27.5, y - 27.5) <= 12 and math.hypot(x - 33, y - 23) > 10:
                     img[y, x] = col
 
+    def hand_icon(img):
+        col = (*hx("#c9bd9f")[:3], 255)
+        img[27:38, 19:35] = col                  # palm
+        for i, (x, top) in enumerate([(19, 22), (23, 18), (27, 17), (31, 19)]):
+            img[top:28, x:x + 3] = col           # fingers
+        img[30:35, 15:19] = col                  # thumb
+        img[38:41, 21:33] = col                  # wrist
+
     button(lamp_icon, "ui_btn_lamp.png")
     button(moon_icon, "ui_btn_cycle.png")
+    button(hand_icon, "ui_btn_action.png")
+
+
+def gen_barricade(w, h=18, seed=3):
+    """Scrap plates + crossbars, welded over a hull opening (drawn 1:1 world px)."""
+    rng = random.Random(seed)
+    img = np.zeros((h, w, 4), np.uint8)
+    plates = ["#4a4d48", "#5a5c54", "#6b5a3e", "#3f4441"]
+    x = 0
+    while x < w:
+        pw = rng.randint(7, 12)
+        col = np.array(hx(rng.choice(plates))[:3])
+        y0 = rng.randint(0, 3)
+        y1 = h - rng.randint(0, 2)
+        img[y0:y1, x:x + pw, :3] = col
+        img[y0:y1, x:x + pw, 3] = 255
+        img[y0, x:x + pw, :3] = np.minimum(col + 28, 255)
+        img[y1 - 1, x:x + pw, :3] = col * 0.55
+        img[y0:y1, min(x + pw - 1, w - 1), :3] = col * 0.5
+        for ry in (y0 + 2, y1 - 3):
+            if x + 2 < w:
+                img[ry, x + 2, :3] = hx("#2a2a26")[:3]
+        if rng.random() < 0.5:              # rust streak
+            rx = x + rng.randint(2, max(2, pw - 3))
+            if rx < w:
+                img[y0 + 3:y1 - 2, rx, :3] = hx("#6e4a2c")[:3]
+        x += pw - 1
+    for (yy, col) in ((5, "#7a6a4a"), (h - 7, "#7a6a4a")):    # crossbars
+        img[yy:yy + 2, :, :3] = hx(col)[:3]
+        img[yy:yy + 2, :, 3] = 255
+        img[yy + 2, :, :3] = hx("#2a2622")[:3]
+        img[yy + 2, :, 3] = 255
+    for xx in range(3, w - 2, 9):                              # welds
+        img[5, xx, :3] = hx("#b89a5c")[:3]
+    return img
 
 
 # ================================================================ MAP
@@ -929,6 +972,8 @@ def main():
     save(gen_lamp(), "lamp.png")
     gen_lights()
     gen_ui()
+    save(gen_barricade(36), "barricade_hatch.png")
+    save(gen_barricade(68, seed=7), "barricade_breach.png")
 
     walls = wall_rects()
     ground = gen_ground(walls)

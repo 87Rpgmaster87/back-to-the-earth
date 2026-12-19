@@ -14,6 +14,7 @@ var sprite: AnimatedSprite2D
 var lamp: PointLight2D
 var glow: PointLight2D
 var camera: Camera2D
+var hidden := false
 
 
 func _ready() -> void:
@@ -96,6 +97,8 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if Game.stick_vector.length() > 0.15:
 		input = Game.stick_vector.limit_length(1.0)
+	if hidden:
+		input = Vector2.ZERO
 	velocity = input * SPEED
 	move_and_slide()
 
@@ -125,7 +128,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_lamp() -> void:
+	if hidden:
+		Game.say("Lampe im Versteck? Mutig. Und dumm.")
+		return
 	set_lamp(not lamp_on)
+
+
+## full = in a locker (invisible); otherwise crouched in plants (barely visible).
+func set_hidden(on: bool, full: bool, at: Vector2) -> void:
+	hidden = on
+	if on:
+		global_position = at
+		sprite.modulate = Color(0, 0, 0, 0) if full else Color(0.45, 0.5, 0.42, 0.45)
+		glow.energy = 0.0
+	else:
+		sprite.modulate = Color.WHITE
 
 
 func set_lamp(on: bool) -> void:
@@ -136,7 +153,7 @@ func set_lamp(on: bool) -> void:
 
 ## 0 = day, 1 = full night. Personal glow only matters in the dark.
 func set_darkness(d: float) -> void:
-	glow.energy = lerpf(0.0, 0.55, d)
+	glow.energy = 0.0 if hidden else lerpf(0.0, 0.55, d)
 
 
 func snap_facing(dir: Vector2) -> void:
