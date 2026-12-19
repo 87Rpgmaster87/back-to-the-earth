@@ -12,6 +12,8 @@ const WALLS_TEX := preload("res://art/walls.png")
 ## Light masks: 1 = floor (receives shadows), 2 = walls/props/characters (lit, never shadowed)
 const MASK_FLOOR := 1
 const MASK_SOLID := 2
+## 4 = ship walls/interior: only these (plus floor) get the ship's emergency lamps
+const MASK_SHIP := 4
 
 ## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
 var PROPS := {
@@ -67,7 +69,7 @@ func _ready() -> void:
 	var walls_overlay := Sprite2D.new()
 	walls_overlay.texture = WALLS_TEX
 	walls_overlay.centered = false
-	walls_overlay.light_mask = MASK_SOLID
+	walls_overlay.light_mask = MASK_SOLID | MASK_SHIP
 	add_child(walls_overlay)
 
 	var decals := Node2D.new()
@@ -181,6 +183,8 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 	spr.frame = variant % hframes
 	spr.centered = false
 	spr.light_mask = MASK_SOLID
+	if MapData.SHIP_RECT.has_point(pos):
+		spr.light_mask = MASK_SOLID | MASK_SHIP
 	var fw := tex.get_width() / float(hframes)
 	var fh := tex.get_height()
 	spr.offset = Vector2(roundf(-fw / 2.0), -fh + pad)
@@ -195,7 +199,7 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	var spr := Sprite2D.new()
 	spr.texture = LAMP_TEX
 	spr.position = pos
-	spr.light_mask = MASK_SOLID
+	spr.light_mask = MASK_SOLID | MASK_SHIP
 	parent.add_child(spr)
 	var light := PointLight2D.new()
 	light.texture = RADIAL
@@ -204,7 +208,7 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	light.energy = 0.85
 	light.shadow_enabled = true
 	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
-	light.range_item_cull_mask = MASK_FLOOR | MASK_SOLID
+	light.range_item_cull_mask = MASK_FLOOR | MASK_SHIP
 	light.shadow_item_cull_mask = MASK_FLOOR
 	light.position = pos
 	light.set_meta("flicker", flicker)
