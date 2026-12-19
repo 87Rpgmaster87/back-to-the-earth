@@ -352,7 +352,7 @@ func _run_shots() -> void:
 		["5_nacht_lampe_dschungel", 0.70, true, Vector2(975, 800), Vector2.DOWN],
 		["6_aktion_kiste", 0.20, false, Vector2(946, 628), Vector2.UP, "progress"],
 		["7_luke_barrikadiert", 0.20, false, Vector2(992, 680), Vector2.DOWN, "hatch"],
-		["8_nacht_versteckt_dickicht", 0.70, false, Vector2(0, 0), Vector2.DOWN, "hide"],
+		["8_daemmerung_versteckt_dickicht", 0.45, false, Vector2(0, 0), Vector2.DOWN, "hide"],
 		["9_riss_barrikadiert_nacht", 0.70, true, Vector2(980, 600), Vector2.UP, "breach"],
 	]
 	for s in shots:
