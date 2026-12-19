@@ -870,7 +870,7 @@ def scatter_objects(walls, rng):
     def in_clearing(x, y, extra=0):
         return (x - cx) ** 2 / 1.6 + (y - cy) ** 2 < (cr + extra) ** 2 / 1.6
 
-    big = [("tree", 5), ("palm", 3), ("fig", 2), ("stilt", 2), ("treefern", 3), ("bamboo", 1)]
+    big = [("tree", 4), ("palm", 3), ("fig", 2), ("stilt", 2), ("treefern", 3), ("bamboo", 1), ("x_titan", 1)]
     big_keys = [k for k, w in big for _ in range(w)]
     for _ in range(9000):
         x, y = rng.uniform(16, PW - 16), rng.uniform(40, PH - 6)
@@ -896,7 +896,9 @@ def scatter_objects(walls, rng):
     soft = []
     under = [("bush", 6, 20), ("leafy", 4, 18), ("fern", 7, 14), ("elephant", 4, 20), ("heliconia", 3, 14),
              ("bromeliad", 3, 10), ("pitcher", 2, 12), ("fungus", 2, 14), ("horsetail", 3, 10), ("orchid", 3, 16),
-             ("grass", 5, 14), ("pods", 2, 14), ("spores", 2, 10), ("splitleaf", 4, 18), ("creeper", 4, 18)]
+             ("grass", 5, 14), ("pods", 2, 14), ("spores", 2, 10), ("splitleaf", 4, 18), ("creeper", 4, 18),
+             ("x_heliconia", 1, 14), ("x_bromelie", 1, 10), ("x_busch", 2, 18), ("x_kapsel", 1, 14), ("x_schlund", 1, 12),
+             ("x_nebel", 1, 16), ("x_knolle", 1, 12), ("x_tentakel", 1, 16), ("x_koralle", 1, 14)]
     under_keys = [(k, r) for k, w, r in under for _ in range(w)]
     for _ in range(16000):
         k, r = rng.choice(under_keys)
@@ -955,8 +957,8 @@ def write_map_data(walls, objs, lamps, spawn):
     for (t, v, x, y) in objs:
         lines.append('\t["%s", %d, %d, %d],' % (t, v, x, y))
     lines += ["]", "", "## Flora species: key -> [frame_w, frame_h, base_pad, collider (radius | Vector2 | null)]", "const FLORA := {"]
-    from flora import SPECIES
-    for (key, name, fn, (fw, fh), pad, col) in SPECIES:
+    from flora import SPECIES, XENO
+    for (key, name, fn, (fw, fh), pad, col) in SPECIES + XENO:
         if col is None:
             cs = "null"
         elif isinstance(col, tuple):
@@ -987,8 +989,10 @@ def main():
     os.makedirs(os.path.join(ROOT, "scripts"), exist_ok=True)
     sheet = gen_player()
     from flora import SPECIES
-    for i, (key, name, fn, (fw, fh), pad, col) in enumerate(SPECIES):
-        save(strip(fn, 3, fw, fh, 1000 + i * 31), "flora_%s.png" % key)
+    from import_flora import import_all
+    if not import_all(ART, save):
+        for i, (key, name, fn, (fw, fh), pad, col) in enumerate(SPECIES):
+            save(strip(fn, 3, fw, fh, 1000 + i * 31), "flora_%s.png" % key)
     from ship import gen_roof, gen_interior
     roof, roof_pos = gen_roof()
     save(roof, "ship_roof.png")

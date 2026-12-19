@@ -9,23 +9,23 @@ signal fell_prompt_changed(text: String, enabled: bool)
 const MASK_SOLID := 2
 const MASK_SHIP := 4
 const REACH := 20.0
-const HIDE_FLORA := ["bush", "fern", "elephant", "leafy"]
+const HIDE_FLORA := ["bush", "fern", "elephant", "leafy", "x_busch"]
 ## climbable trees -> chance to slip on the way up
-const CLIMB := {"tree": 0.2, "fig": 0.15, "stilt": 0.25, "palm": 0.4}
+const CLIMB := {"tree": 0.2, "fig": 0.15, "stilt": 0.25, "palm": 0.4, "x_titan": 0.22}
 ## felling: seconds per tree type and tool (missing = impossible with that tool)
 const FELL_TIME := {
 	"bamboo": {"Messer": 8.0, "Notaxt": 4.0, "Plasmaschneider": 3.0},
 	"treefern": {"Messer": 12.0, "Notaxt": 5.0, "Plasmaschneider": 4.0},
 	"palm": {"Notaxt": 7.0, "Plasmaschneider": 5.0},
 	"stilt": {"Notaxt": 9.0, "Plasmaschneider": 6.0},
-	"tree": {}, "fig": {},
+	"tree": {}, "fig": {}, "x_titan": {},
 }
 ## tool -> noise radius (px), chance the tree falls the wrong way
 const TOOL_STATS := {
 	"Messer": [60.0, 0.05], "Notaxt": [230.0, 0.2], "Plasmaschneider": [120.0, 0.35],
 }
 const STUMP := preload("res://art/flora_stump.png")
-const TREE_NAMES := {"bamboo": "Bambus", "treefern": "Baumfarn", "tree": "Baum", "fig": "Würgefeige", "stilt": "Stelzenbaum", "palm": "Palme"}
+const TREE_NAMES := {"bamboo": "Bambus", "treefern": "Baumfarn", "x_titan": "Titanen-Urbaum", "tree": "Baum", "fig": "Würgefeige", "stilt": "Stelzenbaum", "palm": "Palme"}
 
 var main: Node2D
 var player: CharacterBody2D

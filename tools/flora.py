@@ -524,3 +524,19 @@ SPECIES = [
     ("creeper", "Kriechranke", creeper_mat, (64, 32), 0, None),
     ("liana", "Lianenvorhang", liana_curtain, (56, 72), 0, None),
 ]
+
+
+## Extra alien species from M87's "Xeno" sheet (picked to fit the palette).
+## (key, name, sheet index, frame size, base pad, collider)
+XENO = [
+    ("x_titan", "Titanen-Urbaum", 0, (104, 120), 6, 10.0),
+    ("x_heliconia", "Xeno-Helikonie", 9, (48, 64), 4, None),
+    ("x_bromelie", "Alien-Bromelie", 10, (44, 36), 4, None),
+    ("x_busch", "Xenobusch", 14, (56, 44), 4, None),
+    ("x_kapsel", "Kapsel-Dornenstrauch", 18, (52, 48), 4, None),
+    ("x_schlund", "Schlund-Raubpflanze", 24, (48, 40), 4, None),
+    ("x_nebel", "Sporen-Nebelstrauch", 26, (56, 40), 4, None),
+    ("x_knolle", "Bio-Knollenpflanze", 27, (44, 40), 4, None),
+    ("x_tentakel", "Tentakel-Rankenbusch", 28, (56, 44), 4, None),
+    ("x_koralle", "Xeno-Korallenflora", 29, (48, 48), 4, None),
+]

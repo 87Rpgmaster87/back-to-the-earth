@@ -31,6 +31,16 @@ GLOW = {
     "stump": [("#6aff6a", "hi")],
     "creeper": [("#ff4fc8", "hi"), ("#58ff80", "dark")],
     "liana": [("#3fd8ff", "all")],
+    "x_titan": [("#2ee6c8", "hi"), ("#3f7bff", "dark")],
+    "x_heliconia": [("#ff5a2e", "hi"), ("#c03cff", "dark")],
+    "x_bromelie": [("#b04cff", "all")],
+    "x_busch": [("#a85cff", "hi"), ("#ff4fc8", "dark")],
+    "x_kapsel": [("#b6ff3a", "hi")],
+    "x_schlund": [("#7dff4a", "hi"), ("#ff3f6a", "dark")],
+    "x_nebel": [("#d8ffe0", "hi")],
+    "x_knolle": [("#ffb23a", "hi"), ("#3fd8ff", "dark")],
+    "x_tentakel": [("#ff4fe0", "all")],
+    "x_koralle": [("#3ff6ff", "all")],
 }
 
 
