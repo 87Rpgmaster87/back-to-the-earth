@@ -48,6 +48,10 @@ var crew: Array = []
 ## relationships between crew (key "a|b", a<b roster idx) -100..100
 var rel := {}
 signal crew_changed
+const SAVE_PATH := "user://run.json"
+## set by load_run(): world bits Main must restore (barricades, searched spots, position)
+var resumed := false
+var loaded_world := {}
 ## what the aliens learned this run: hide-spot key -> times seen there
 var alien_memory := {}
 ## barricade id -> remaining hits
@@ -302,7 +306,88 @@ func _warn(key: String, cond: bool, text: String) -> void:
 	_warned[key] = cond
 
 
+# ------------------------------------------------------------------ saving (local only)
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func save_day() -> int:
+	if not has_save():
+		return 0
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	return int(d.get("day", 1)) if d is Dictionary else 0
+
+
+func delete_save() -> void:
+	if has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+func save_run(world_state: Dictionary) -> void:
+	if dead:
+		return
+	var d := {
+		"v": 1, "day": day, "time": time_of_day, "scrap": scrap, "health": health,
+		"bleeding": bleeding, "tools": tools, "expert": expert_mode, "inv": inv,
+		"injuries": injuries, "moral": moral, "crew": crew, "rel": rel,
+		"alien_memory": alien_memory, "barricade_hp": barricade_hp,
+		"hunger": hunger, "thirst": thirst, "oxygen": oxygen, "water": water_sips,
+		"world": world_state,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(d))
+
+
+func load_run() -> bool:
+	if not has_save():
+		return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not d is Dictionary:
+		return false
+	reset_run()
+	day = int(d["day"])
+	time_of_day = float(d["time"])
+	scrap = int(d["scrap"])
+	health = int(d["health"])
+	bleeding = bool(d["bleeding"])
+	tools = Array(d["tools"])
+	expert_mode = bool(d["expert"])
+	inv = {}
+	for k in d["inv"]:
+		inv[k] = int(d["inv"][k])
+	injuries = []
+	for i in d["injuries"]:
+		injuries.append(i)
+	moral = int(d["moral"])
+	crew = []
+	for c in d["crew"]:
+		c["idx"] = int(c["idx"])
+		if c.has("moral"):
+			c["moral"] = int(c["moral"])
+		crew.append(c)
+	rel = {}
+	for k in d["rel"]:
+		rel[k] = int(d["rel"][k])
+	alien_memory = {}
+	for k in d["alien_memory"]:
+		alien_memory[k] = int(d["alien_memory"][k])
+	barricade_hp = {}
+	for k in d["barricade_hp"]:
+		barricade_hp[k] = int(d["barricade_hp"][k])
+	hunger = float(d["hunger"])
+	thirst = float(d["thirst"])
+	oxygen = float(d["oxygen"])
+	water_sips = int(d["water"])
+	loaded_world = d["world"]
+	resumed = true
+	return true
+
+
 func start_run(indices: Array) -> void:
+	delete_save()
+	resumed = false
+	loaded_world = {}
 	reset_run()
 	crew = []
 	for i in indices:

@@ -108,6 +108,13 @@ func _build_title() -> void:
 	sub.size = Vector2(640, 16)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	if Game.has_save():
+		var b_cont := _button(title_box, "Weiterspielen · Tag %d" % Game.save_day(), 12)
+		b_cont.position = Vector2(230, 118)
+		b_cont.size = Vector2(180, 26)
+		b_cont.pressed.connect(func() -> void:
+			if Game.load_run():
+				get_tree().change_scene_to_file("res://scenes/main.tscn"))
 	var b_new := _button(title_box, "Neues Spiel", 14)
 	b_new.position = Vector2(230, 150)
 	b_new.size = Vector2(180, 32)

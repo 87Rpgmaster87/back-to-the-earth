@@ -71,7 +71,8 @@ const AREA_LINES := {
 
 
 func _ready() -> void:
-	Game.time_of_day = 0.36
+	if not Game.resumed:
+		Game.time_of_day = 0.36
 	glow_mat.shader = preload("res://shaders/glow.gdshader")
 	if Game.crew.is_empty():
 		Game.start_run([0, 5, 10, 17])
@@ -120,7 +121,7 @@ func _ready() -> void:
 	var lead := Game.leader()
 	if not lead.is_empty():
 		player.sprite.self_modulate = Crew.ROSTER[lead["idx"]][5]
-		if lead["injury"] != "":
+		if lead["injury"] != "" and not Game.resumed:
 			Game.health = 65
 			var inj: String = lead["injury"]
 			if "Bein" in inj:
@@ -160,12 +161,17 @@ func _ready() -> void:
 	social = SocialScript.new()
 	add_child(social)
 	social.setup(self, actions, world)
+	if Game.resumed:
+		_restore_world(Game.loaded_world)
 
 	_update_cycle(0.0)
 	if "--shots" in OS.get_cmdline_user_args():
 		_run_shots()
 	else:
-		_intro()
+		if Game.resumed:
+			Game.resumed = false
+		else:
+			_intro()
 
 
 func _intro() -> void:
@@ -308,6 +314,7 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 
 
 func _on_died(reason: String) -> void:
+	Game.delete_save()   # tot ist tot
 	player.set_lamp(false)
 	hud.show_death(reason)
 	if freeze_time:   # screenshot mode: no restart
@@ -316,6 +323,48 @@ func _on_died(reason: String) -> void:
 	Game.reset_run()
 	Game.crew = []
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+# ------------------------------------------------------------------ saving
+var save_t := 60.0
+
+
+func world_state() -> Dictionary:
+	var done := []
+	for sp in actions.spots:
+		if sp["kind"] == "search" and sp.get("done", false):
+			done.append("%s@%d,%d" % [sp["label"], int(sp["pos"].x), int(sp["pos"].y)])
+	return {"px": player.global_position.x, "py": player.global_position.y,
+		"barricades": actions.barricades.keys(), "done": done}
+
+
+func _restore_world(w: Dictionary) -> void:
+	if w.is_empty():
+		return
+	player.global_position = Vector2(float(w.get("px", MapData.SPAWN.x)), float(w.get("py", MapData.SPAWN.y)))
+	var keep_scrap := Game.scrap
+	var hp := Game.barricade_hp.duplicate()
+	for sp in actions.spots:
+		if sp["kind"] == "barricade" and sp["id"] in w.get("barricades", []):
+			Game.scrap = 99
+			actions.build_barricade(sp)
+		elif sp["kind"] == "search" and ("%s@%d,%d" % [sp["label"], int(sp["pos"].x), int(sp["pos"].y)]) in w.get("done", []):
+			sp["done"] = true
+	Game.scrap = keep_scrap
+	Game.barricade_hp = hp
+	Game.scrap_changed.emit(Game.scrap)
+	Game.health_changed.emit(Game.health)
+	Game.say("Weiter geht's. Tag %d. Das Wrack hat auf dich gewartet." % Game.day)
+
+
+func save_now() -> void:
+	if not freeze_time and not Game.dead:
+		Game.save_run(world_state())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		save_now()
 
 
 # ------------------------------------------------------------------ aliens
@@ -369,6 +418,10 @@ func _process(delta: float) -> void:
 			var b: float = l.get_meta("base")
 			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
 	if not freeze_time:
+		save_t -= delta
+		if save_t <= 0.0:
+			save_t = 60.0
+			save_now()
 		_alien_director(delta)
 		Game.tick_survival(delta, inside_hull(player.global_position))
 	area_timer -= delta
@@ -395,6 +448,7 @@ func _update_cycle(delta: float) -> void:
 		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
 	elif was_night and not night:
 		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
+		save_now()
 	was_night = night
 
 
@@ -517,7 +571,7 @@ func _run_shots() -> void:
 				Game.bleeding = false
 				Game.injuries = []
 				Game.health_changed.emit(100)
-				var a := spawn_alien(s[3] + Vector2(-80, 6))
+				var a := spawn_alien(s[3] + Vector2(10, 120))
 				a.last_seen = s[3]
 				a._go("hunt", s[3])
 			"alien_siege":
@@ -534,8 +588,8 @@ func _run_shots() -> void:
 					if sp["label"] == "Dickicht" and (best.is_empty() or (sp["pos"] as Vector2).distance_to(s[3]) < (best["pos"] as Vector2).distance_to(s[3])):
 						best = sp
 				actions.hide_at(best)
-				var a := spawn_alien((best["pos"] as Vector2) + Vector2(70, -10))
-				a._go("investigate", (best["pos"] as Vector2) + Vector2(30, 0))
+				var a := spawn_alien((best["pos"] as Vector2) + Vector2(80, 40))
+				a._go("investigate", (best["pos"] as Vector2) + Vector2(40, 36))
 				a.search_t = 30.0
 			"inv":
 				Game.give("medikit")

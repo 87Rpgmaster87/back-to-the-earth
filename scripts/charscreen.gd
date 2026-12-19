@@ -135,6 +135,11 @@ func _ready() -> void:
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.expand_icon = false
 		b.pressed.connect(_select.bind(i))
+		var cnt := _label(b, "", 8, TEXT_COL)
+		cnt.name = "Count"
+		cnt.position = Vector2(4, 44)
+		cnt.size = Vector2(60, 12)
+		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		slots.append(b)
 	var det := _panel(Vector2(10, 222), Vector2(288, 96), rp)
 	det_name = _label(det, "", 10, WARN_COL)
@@ -158,6 +163,7 @@ func _ready() -> void:
 	btn_drop.pressed.connect(_drop)
 
 	crew_panel = _panel(Vector2(12, 26), Vector2(616, 326))
+	crew_panel.add_theme_stylebox_override("panel", _style(Color(0.086, 0.075, 0.063, 1.0), LINE_COL))
 	crew_text = _label(crew_panel, "", 9, TEXT_COL)
 	crew_text.position = Vector2(12, 10)
 	crew_text.size = Vector2(590, 300)
@@ -320,13 +326,13 @@ func refresh() -> void:
 			var n: int = Game.scrap if k == "schrott" else int(Game.inv[k])
 			if k == "wasserflasche":
 				n = Game.water_sips
-			b.text = "\n\n\n\n×%d" % n if n > 1 or k == "wasserflasche" else ""
+			(b.get_node("Count") as Label).text = "×%d" % n if n > 1 or k == "wasserflasche" else ""
 			b.tooltip_text = Items.INFO[k][0]
 			var sel := k == selected
 			b.add_theme_stylebox_override("normal", _style(Color(0.2, 0.16, 0.11) if sel else Color(0.13, 0.12, 0.1), WARN_COL if sel else LINE_COL, 2 if sel else 1))
 		else:
 			b.icon = null
-			b.text = ""
+			(b.get_node("Count") as Label).text = ""
 			b.add_theme_stylebox_override("normal", _style(Color(0.11, 0.1, 0.09), LINE_COL))
 	if selected != "" and not selected in slot_keys:
 		selected = ""

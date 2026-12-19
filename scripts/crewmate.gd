@@ -16,6 +16,7 @@ var wait_t := 0.0
 var sprite: AnimatedSprite2D
 var bubble: Label
 var bubble_t := 0.0
+var bubble_layer: CanvasLayer
 var facing := Vector2.DOWN
 var rng := RandomNumberGenerator.new()
 
@@ -59,10 +60,12 @@ func _ready() -> void:
 	bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bubble.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	bubble.size = Vector2(120, 30)
-	bubble.position = Vector2(-60, -62 if idx != 17 else -54)
-	bubble.z_index = 60
 	bubble.visible = false
-	add_child(bubble)
+	# screen-space layer: speech stays readable at night (CanvasModulate doesn't touch it)
+	bubble_layer = CanvasLayer.new()
+	bubble_layer.layer = 5
+	add_child(bubble_layer)
+	bubble_layer.add_child(bubble)
 	target = global_position
 	wait_t = rng.randf_range(1.0, 6.0)
 
@@ -81,6 +84,10 @@ func say(text: String, time := 3.6) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if bubble.visible:
+		var head := Vector2(0, -36 if idx != 17 else -30)
+		var sp := get_global_transform_with_canvas() * head
+		bubble.position = sp - Vector2(60, 30)
 	if bubble_t > 0.0:
 		bubble_t -= delta
 		if bubble_t <= 0.0:
