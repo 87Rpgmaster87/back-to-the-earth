@@ -900,8 +900,14 @@ def main():
     save(roof, "ship_roof.png")
     interior, _ = gen_interior(os.path.join(ROOT, "art_src", "ship_interior_ref.jpg"))
     save(interior, "ship_interior.png")
-    from hunter_hd import gen_player_hd
-    save(gen_player_hd(), "player.png")
+    # player: M87's painted sheet (falls back to the procedural HD hunter)
+    ref = os.path.join(ROOT, "art_src", "jaeger_sheet_ref.jpg")
+    if os.path.exists(ref):
+        from import_sheet import build
+        build(ref, os.path.join(ART, "player.png"))
+    else:
+        from hunter_hd import gen_player_hd
+        save(gen_player_hd(), "player.png")
     from alien_hd import gen_dornlaeufer
     save(gen_dornlaeufer(), "dornlaeufer.png")
     save(strip(gen_rock, 2, 32, 28, 400), "rocks.png")
