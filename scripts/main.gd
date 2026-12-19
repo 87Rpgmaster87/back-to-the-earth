@@ -15,6 +15,10 @@ const INTERIOR_TEX := preload("res://art/ship_interior.png")
 const ROOF_POS := Vector2(832, 536)
 const INTERIOR_POS := Vector2(840, 556)
 const HD_SCALE := 0.25
+## night bioluminescence (M87 neon references): shared material, one parameter per frame
+var glow_mat := ShaderMaterial.new()
+var glow_tex := {}
+var glow_t := 0.0
 ## Light masks: 1 = floor (receives shadows), 2 = walls/props/characters (lit, never shadowed)
 const MASK_FLOOR := 1
 const MASK_SOLID := 2
@@ -62,6 +66,7 @@ const AREA_LINES := {
 
 func _ready() -> void:
 	Game.time_of_day = 0.36
+	glow_mat.shader = preload("res://shaders/glow.gdshader")
 	if Game.crew.is_empty():
 		Game.start_run([0, 5, 10, 17])
 
@@ -244,6 +249,19 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> Node2D:
 	var fh := tex.get_height()
 	spr.offset = Vector2(roundf(-fw / 2.0), -fh + pad)
 	holder.add_child(spr)
+	if MapData.FLORA.has(type):
+		if not glow_tex.has(type):
+			var gp := "res://art/flora_%s_glow.png" % type
+			glow_tex[type] = load(gp) if ResourceLoader.exists(gp) else null
+		if glow_tex[type] != null:
+			var g := Sprite2D.new()
+			g.texture = glow_tex[type]
+			g.hframes = hframes
+			g.frame = spr.frame
+			g.centered = false
+			g.offset = spr.offset
+			g.material = glow_mat
+			holder.add_child(g)
 	if def[4] != null:
 		var osz: Vector2 = def[4]
 		holder.add_child(_occluder(osz, Vector2(0, -osz.y / 2.0 + 2.0)))
@@ -305,6 +323,9 @@ func _update_cycle(delta: float) -> void:
 	ambient.color = ambient_for(t)
 	var darkness := 1.0 - clampf((ambient.color.v - 0.04) / 0.7, 0.0, 1.0)
 	player.set_darkness(darkness)
+	glow_t += delta
+	var night_glow := clampf((darkness - 0.45) / 0.45, 0.0, 1.0)
+	glow_mat.set_shader_parameter("strength", night_glow * (0.85 + 0.15 * sin(glow_t * 1.3)))
 	var night := t >= 0.5 and t < 0.92
 	if night and not was_night:
 		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
@@ -394,6 +415,8 @@ func _run_shots() -> void:
 		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
+		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
+		["15_nacht_neon_lampe", 0.70, true, Vector2(975, 800), Vector2.DOWN, ""],
 		["13_tot", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "dead"],
 	]
 	for s in shots:

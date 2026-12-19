@@ -1018,6 +1018,8 @@ def main():
     gen_ui()
     save(gen_barricade(36), "barricade_hatch.png")
     save(gen_leaf_pile(), "leaf_pile.png")
+    from glow import gen_all
+    gen_all(ART)
     # hurt vignette: blurred dark red screen edge (stretched over the viewport)
     yy, xx = np.mgrid[0:180, 0:320]
     dx = np.abs(xx - 159.5) / 159.5
