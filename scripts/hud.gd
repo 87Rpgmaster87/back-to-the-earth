@@ -25,6 +25,9 @@ var tools_label: Label
 var btn_fell: TextureButton
 var fell_label: Label
 var death_panel: ColorRect
+var hurt_vignette: TextureRect
+var hurt_tween: Tween
+var last_hp := 100
 var death_label: Label
 var bar_bg: ColorRect
 var bar_fill: ColorRect
@@ -96,6 +99,16 @@ func _ready() -> void:
 	bar_bg.visible = false
 	set_prompt("", false)
 	Game.scrap_changed.connect(func(n: int) -> void: scrap_label.text = "Schrott: %d" % n)
+	hurt_vignette = TextureRect.new()
+	hurt_vignette.texture = preload("res://art/ui_hurt_vignette.png")
+	hurt_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hurt_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	hurt_vignette.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	hurt_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hurt_vignette.modulate.a = 0.0
+	root.add_child(hurt_vignette)
+	root.move_child(hurt_vignette, 0)
+	last_hp = Game.health
 	health_label = _label(9, TEXT_COL)
 	tools_label = _label(9, TEXT_COL)
 	tools_label.modulate.a = 0.8
@@ -165,6 +178,9 @@ func _layout() -> void:
 	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
 	scrap_label.position = Vector2(10, 36)
 	health_label.position = Vector2(10, 50)
+	if hurt_vignette:
+		hurt_vignette.position = Vector2.ZERO
+		hurt_vignette.size = vp
 	tools_label.position = Vector2(10, 64)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
@@ -234,8 +250,22 @@ func set_fell_prompt(text: String, enabled: bool) -> void:
 
 
 func _on_health(hp: int) -> void:
+	if hp < last_hp and hurt_vignette:
+		flash_hurt(clampf((last_hp - hp) / 40.0, 0.5, 1.0))
+	last_hp = hp
 	health_label.text = "Gesundheit: %d" % hp + ("  · blutet" if Game.bleeding else "")
 	health_label.add_theme_color_override("font_color", WARN_COL if hp < 40 else TEXT_COL)
+
+
+## Injury: the screen edge flares a blurred dark red, then fades (stays faint while badly hurt).
+func flash_hurt(strength: float) -> void:
+	if hurt_tween:
+		hurt_tween.kill()
+	var rest := 0.35 if Game.health < 40 else 0.0
+	hurt_tween = create_tween()
+	hurt_tween.tween_property(hurt_vignette, "modulate:a", strength, 0.12)
+	hurt_tween.tween_property(hurt_vignette, "modulate:a", maxf(rest, strength * 0.5), 0.5)
+	hurt_tween.tween_property(hurt_vignette, "modulate:a", rest, 1.4).set_trans(Tween.TRANS_SINE)
 
 
 func show_death(reason: String) -> void:

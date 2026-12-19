@@ -1018,6 +1018,15 @@ def main():
     gen_ui()
     save(gen_barricade(36), "barricade_hatch.png")
     save(gen_leaf_pile(), "leaf_pile.png")
+    # hurt vignette: blurred dark red screen edge (stretched over the viewport)
+    yy, xx = np.mgrid[0:180, 0:320]
+    dx = np.abs(xx - 159.5) / 159.5
+    dy = np.abs(yy - 89.5) / 89.5
+    e = np.clip((np.maximum(dx ** 1.6 + dy ** 2.2 * 0.6, np.maximum(dx, dy) ** 6) - 0.35) / 0.65, 0, 1) ** 1.4
+    vig = np.zeros((180, 320, 4), np.uint8)
+    vig[..., 0], vig[..., 1], vig[..., 2] = 96, 8, 10
+    vig[..., 3] = (e * 235).astype(np.uint8)
+    save(vig, "ui_hurt_vignette.png")
     from robot import gen_robot
     save(gen_robot(), "robot.png")
     save(gen_barricade(68, seed=7), "barricade_breach.png")
