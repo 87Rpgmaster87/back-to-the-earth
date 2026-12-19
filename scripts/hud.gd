@@ -261,7 +261,7 @@ func _on_health(hp: int) -> void:
 func flash_hurt(strength: float) -> void:
 	if hurt_tween:
 		hurt_tween.kill()
-	var rest := 0.35 if Game.health < 40 else 0.0
+	var rest := 0.35 if Game.health < 40 else (0.18 if Game.bleeding else 0.0)
 	hurt_tween = create_tween()
 	hurt_tween.tween_property(hurt_vignette, "modulate:a", strength, 0.12)
 	hurt_tween.tween_property(hurt_vignette, "modulate:a", maxf(rest, strength * 0.5), 0.5)
