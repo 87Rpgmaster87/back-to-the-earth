@@ -49,22 +49,22 @@ func setup(main_node: Node2D, p: CharacterBody2D, w: Node2D, objects: Array, nod
 	player = p
 	world = w
 	# --- containers inside the wreck (stand-in-front positions)
-	_add("search", "Kiste", Vector2(946, 628), {"scrap": 2,
+	_add("search", "Kiste", Vector2(946, 628), {"scrap": 2, "item": "medikit",
 		"line": "Zwei Bleche und eine Notration von 2187. Die Bleche nehm ich."})
-	_add("search", "Kiste", Vector2(1038, 617), {"scrap": 1,
+	_add("search", "Kiste", Vector2(1038, 617), {"scrap": 1, "item": "schmerzmittel",
 		"line": "Ein Blech. Und ein Zettel: „Nicht öffnen“. Zu spät."})
-	_add("search", "Generator", Vector2(1072, 626), {"scrap": 2,
+	_add("search", "Generator", Vector2(1072, 626), {"scrap": 2, "item": "energiezelle",
 		"line": "Generator ausgeschlachtet. Er hat nicht protestiert."})
 	_add("search", "Konsole", Vector2(1133, 613), {"scrap": 1, "tool": "Notaxt",
 		"line": "Notaxt hinter der Konsole. „Nur im Notfall“. Passt."})
-	_add("search", "Kiste", Vector2(947, 655), {"scrap": 2,
+	_add("search", "Kiste", Vector2(947, 655), {"scrap": 2, "item": "verband",
 		"line": "Schrott. Das Einzige, wovon wir genug haben."})
-	_add("search", "Maschine", Vector2(1069, 659), {"scrap": 1,
+	_add("search", "Maschine", Vector2(1069, 659), {"scrap": 1, "item": "kabel",
 		"line": "Eine Platte. Die Maschine piept beleidigt."})
 	_add("search", "Maschine", Vector2(876, 636), {"scrap": 1, "tool": "Plasmaschneider",
 		"line": "Plasmaschneider. Halb geladen, halb kaputt. Wie wir alle."})
-	_add("search", "Schrank", Vector2(918, 687), {"scrap": 0,
-		"line": "Leer. Jemand war schneller. Oder ordentlicher."})
+	_add("search", "Schrank", Vector2(918, 687), {"scrap": 0, "item": "schiene",
+		"line": "Fast leer. Nur eine Schiene. Jemand war ordentlich."})
 	_add("hide", "Spind", Vector2(905, 618), {"mode": "full"})
 	# --- outside: wreck debris = scrap, dense plants = hiding spots
 	for i in objects.size():
@@ -238,6 +238,8 @@ func _finish(s: Dictionary) -> void:
 			Game.add_scrap(int(s["scrap"]))
 			if s.has("tool"):
 				Game.give_tool(s["tool"])
+			if s.has("item"):
+				Game.give(s["item"])
 			Game.say(s["line"])
 		"fell":
 			fell(s)
@@ -261,9 +263,11 @@ func slip(s: Dictionary) -> void:
 		Game.hurt(999, "Vom %s gestürzt." % s["label"])
 		return
 	var dmg := rng.randi_range(15, 45)
-	Game.hurt(dmg, "Vom %s gestürzt." % s["label"])
+	var part: String = ["Linkes Bein", "Rechtes Bein", "Linker Arm", "Rechter Arm"][rng.randi() % 4]
+	var kind: String = ["Schnitt", "Schnitt", "Prellung", "Bruch"][rng.randi() % 4]
+	Game.hurt(dmg, "Vom %s gestürzt." % s["label"], part, kind)
 	if not Game.dead:
-		Game.say("Abgerutscht. -%d Gesundheit. Und du blutest. Das riecht man." % dmg)
+		Game.say("Abgerutscht. %s: %s. -%d Gesundheit.%s" % [part, kind, dmg, " Du blutest." if kind == "Schnitt" else ""])
 
 # ------------------------------------------------------------------ hiding
 func hide_at(s: Dictionary) -> void:
@@ -296,7 +300,7 @@ func unhide() -> void:
 	Game.player_hidden = false
 	if s["kind"] == "climb" and rng.randf() < 0.08:
 		var dmg := rng.randi_range(8, 20)
-		Game.hurt(dmg, "Beim Runterklettern gestürzt.")
+		Game.hurt(dmg, "Beim Runterklettern gestürzt.", ["Linkes Bein", "Rechtes Bein"][rng.randi() % 2], "Prellung")
 		if not Game.dead:
 			Game.say("Die letzten Meter gesprungen. Unfreiwillig. -%d Gesundheit." % dmg)
 
@@ -445,7 +449,7 @@ func fell(s: Dictionary, force_away := false) -> void:
 				Game.hurt(999, "Vom eigenen Baum erschlagen.")
 			else:
 				var dmg := rng.randi_range(20, 50)
-				Game.hurt(dmg, "Vom eigenen Baum erschlagen.")
+				Game.hurt(dmg, "Vom eigenen Baum erschlagen.", ["Rumpf", "Kopf", "Linker Arm", "Rechter Arm"][rng.randi() % 4], ["Prellung", "Bruch"][rng.randi() % 2])
 				Game.say("Falsche Richtung! Der Baum hat dich erwischt. -%d Gesundheit." % dmg)
 		else:
 			Game.say("Falsche Richtung. Knapp. Sehr knapp.")

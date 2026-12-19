@@ -4,6 +4,7 @@ extends Node2D
 const MapData := preload("res://scripts/map_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const CharScreenScript := preload("res://scripts/charscreen.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
 const RobotScript := preload("res://scripts/robot.gd")
 const Crew := preload("res://scripts/crew.gd")
@@ -46,6 +47,7 @@ const AMBIENT_KEYS := [
 
 var player: CharacterBody2D
 var hud: CanvasLayer
+var charscreen: CanvasLayer
 var actions: Node
 var prop_nodes: Array = []
 var ambient: CanvasModulate
@@ -116,6 +118,15 @@ func _ready() -> void:
 		player.sprite.self_modulate = Crew.ROSTER[lead["idx"]][5]
 		if lead["injury"] != "":
 			Game.health = 65
+			var inj: String = lead["injury"]
+			if "Bein" in inj:
+				Game.add_injury("Linkes Bein", "Bruch")
+			elif "Arm" in inj:
+				Game.add_injury("Rechter Arm", "Schnitt")
+			elif "Rippen" in inj:
+				Game.add_injury("Rumpf", "Bruch")
+			else:
+				Game.add_injury("Kopf", "Gehirnerschütterung")
 			Game.health_changed.emit(65)
 	var robot := RobotScript.new()
 	robot.target = player
@@ -129,6 +140,9 @@ func _ready() -> void:
 	add_child(hud)
 	hud.lamp_pressed.connect(player.toggle_lamp)
 	hud.cycle_pressed.connect(skip_phase)
+	charscreen = CharScreenScript.new()
+	add_child(charscreen)
+	hud.inventory_pressed.connect(charscreen.toggle)
 
 	actions = ActionsScript.new()
 	add_child(actions)
@@ -413,6 +427,7 @@ func _run_shots() -> void:
 		["10_tag_im_baum", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "tree"],
 		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
 		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
+		["16_inventar", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "inv"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
@@ -427,7 +442,15 @@ func _run_shots() -> void:
 		player.global_position = s[3]
 		player.snap_facing(s[4])
 		player.set_lamp(s[2])
+		charscreen.visible = false
 		match extra:
+			"inv":
+				Game.give("medikit")
+				Game.give("kabel", 2)
+				Game.add_scrap(4)
+				player.global_position = s[3] + Vector2(0, 20)
+				charscreen.visible = true
+				charscreen.select_for_shot("verband")
 			"progress":
 				actions._start(actions.spot_by_label("Kiste"), 99.0)
 				actions.busy_t = 60.0
@@ -447,8 +470,9 @@ func _run_shots() -> void:
 					actions.hide_at(tb)
 				else:
 					player.global_position = tb["pos"]
-					Game.hurt(31, "")
-					Game.say("Abgerutscht. -31 Gesundheit. Und du blutest. Das riecht man.")
+					Game.hurt(31, "", "Rechtes Bein", "Schnitt")
+					Game.add_injury("Linker Arm", "Prellung")
+					Game.say("Abgerutscht. Rechtes Bein: Schnitt. -31 Gesundheit. Du blutest.")
 			"leaves":
 				actions.hide_at({"kind": "leaves", "label": "Laub", "pos": s[3], "mode": "leaves"})
 			"fell", "felled":

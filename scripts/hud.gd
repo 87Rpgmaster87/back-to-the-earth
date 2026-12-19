@@ -22,6 +22,8 @@ var prompt_label: Label
 var scrap_label: Label
 var health_label: Label
 var tools_label: Label
+var btn_bag: Button
+signal inventory_pressed
 var btn_fell: TextureButton
 var fell_label: Label
 var death_panel: ColorRect
@@ -115,6 +117,20 @@ func _ready() -> void:
 	_on_tools()
 	Game.tools_changed.connect(_on_tools)
 	fell_label = _label(9, TEXT_COL)
+	btn_bag = Button.new()
+	btn_bag.text = "Rucksack"
+	btn_bag.focus_mode = Control.FOCUS_NONE
+	btn_bag.add_theme_font_size_override("font_size", 9)
+	btn_bag.add_theme_color_override("font_color", TEXT_COL)
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.09, 0.08, 0.07, 0.8)
+	bs.border_color = Color("5a5446")
+	bs.set_border_width_all(1)
+	bs.set_content_margin_all(3)
+	for st in ["normal", "hover", "pressed"]:
+		btn_bag.add_theme_stylebox_override(st, bs)
+	btn_bag.pressed.connect(func() -> void: inventory_pressed.emit())
+	root.add_child(btn_bag)
 	fell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_on_health(Game.health)
 	Game.health_changed.connect(_on_health)
@@ -182,6 +198,9 @@ func _layout() -> void:
 		hurt_vignette.position = Vector2.ZERO
 		hurt_vignette.size = vp
 	tools_label.position = Vector2(10, 64)
+	if btn_bag:
+		btn_bag.position = Vector2(10, 82)
+		btn_bag.size = Vector2(64, 18)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
 	fell_label.size = Vector2(240, 14)

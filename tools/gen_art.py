@@ -1022,6 +1022,10 @@ def main():
     gen_ui()
     save(gen_barricade(36), "barricade_hatch.png")
     save(gen_leaf_pile(), "leaf_pile.png")
+    iref = os.path.join(ROOT, "art_src", "items_ref.jpg")
+    if os.path.exists(iref):
+        from import_items import build as build_items
+        build_items(iref, os.path.join(ART, "items.png"))
     from glow import gen_all
     gen_all(ART)
     # hurt vignette: blurred dark red screen edge (stretched over the viewport)
