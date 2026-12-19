@@ -580,8 +580,8 @@ def ship_layout():
 
 
 def wall_rects():
-    from ship import band_rects
-    return band_rects(ship_layout()[1])
+    from ship import band_rects, INTERIOR_SOLIDS
+    return band_rects(ship_layout()[1]) + list(INTERIOR_SOLIDS)
 
 
 def inside_wreck(x, y, pad=0):
@@ -825,7 +825,7 @@ def scatter_objects(walls, rng):
     for (x, y, _) in occ[:: 7]:
         objs.append(("liana", rng.randrange(3), int(x + rng.choice([-26, 26])), int(y - 30)))
     # ferns + leafy growing in the hull breach / around hatch
-    for (x, y, k) in [(950, 596, "fern"), (1012, 716, "fern"), (962, 724, "leafy"), (884, 640, "fern"), (1230, 690, "elephant"), (1226, 600, "bush"), (1030, 720, "grass"), (900, 720, "creeper")]:
+    for (x, y, k) in [(1012, 722, "fern"), (962, 728, "leafy"), (1230, 690, "elephant"), (1226, 600, "bush"), (1030, 726, "grass"), (900, 724, "creeper")]:
         objs.append((k, rng.randrange(3), x, y))
     # rocks + old debris in the clearing
     for (x, y) in [(1100, 760), (890, 548), (1220, 650)]:
@@ -833,9 +833,7 @@ def scatter_objects(walls, rng):
     for (x, y) in [(860, 700), (1150, 540)]:
         objs.append(("debris", rng.randrange(3), x, y))
     # interior props – cramped
-    for (x, y) in [(946, 618), (1070, 618), (1070, 686)]:
-        objs.append(("crate", 0, x, y))
-    objs.append(("console", 0, 1126, 652))
+    # interior furniture comes from the paint-over (ship_interior.png + INTERIOR_SOLIDS)
     return objs
 
 
@@ -887,9 +885,11 @@ def main():
     from flora import SPECIES
     for i, (key, name, fn, (fw, fh), pad, col) in enumerate(SPECIES):
         save(strip(fn, 3, fw, fh, 1000 + i * 31), "flora_%s.png" % key)
-    from ship import gen_roof
+    from ship import gen_roof, gen_interior
     roof, roof_pos = gen_roof()
     save(roof, "ship_roof.png")
+    interior, _ = gen_interior(os.path.join(ROOT, "art_src", "ship_interior_ref.jpg"))
+    save(interior, "ship_interior.png")
     from hunter_hd import gen_player_hd
     save(gen_player_hd(), "player.png")
     from alien_hd import gen_dornlaeufer
@@ -907,7 +907,7 @@ def main():
     Image.fromarray(ground.astype(np.uint8), "RGBA").convert("RGB").save(os.path.join(ART, "ground.png"))
     save(vine_overlay(walls, ground), "walls.png")
     objs = scatter_objects(walls, random.Random(42))
-    lamps = [(950, 590, False), (1074, 690, True), (1140, 626, False), (888, 640, True)]
+    lamps = [(1079, 582, False), (900, 586, True), (862, 622, False), (1090, 700, True)]
     write_map_data(walls, objs, lamps, (1000, 650))
     icon = Image.open(os.path.join(ART, "player.png")).crop((0, 0, 128, 128))
     bg = Image.new("RGBA", (128, 128), (21, 18, 15, 255))

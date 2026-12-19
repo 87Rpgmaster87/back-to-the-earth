@@ -260,7 +260,7 @@ def hull_layout(w, h):
         band |= bh
     # openings
     band &= ~((xx >= 976) & (xx < 1008) & (yy > 690))        # hatch
-    band &= ~((xx >= 944) & (xx < 968) & (yy < 590))         # breach
+    band &= ~((xx >= 948) & (xx < 1012) & (yy < 590))        # breach (fallen tree)
     floor = hull & ~band
     return hull, band, floor
 
@@ -284,3 +284,44 @@ def band_rects(band, cell=4):
                 rects.append((run, y, x, y + cell))
                 run = None
     return rects
+
+
+# ---------------------------------------------------------------- interior (M87's paint-over)
+INT_X0, INT_Y0, INT_X1, INT_Y1 = 840, 556, 1216, 724     # world box
+INT_Z = 4                                                # px per world px
+
+
+def gen_interior(src_path):
+    """Map M87's interior paint-over (a 427x240-world-px screenshot centred on (1025, 640))
+    onto the hull: crop, resample to 4x world, mask with the hull outline, tame JPEG noise."""
+    src = Image.open(src_path).convert("RGB")
+    sx, sy = src.width / 427.0, src.height / 240.0
+    ox, oy = 1025 - 213, 640 - 120
+    box = ((INT_X0 - ox) * sx, (INT_Y0 - oy) * sy, (INT_X1 - ox) * sx, (INT_Y1 - oy) * sy)
+    W, H = (INT_X1 - INT_X0) * INT_Z, (INT_Y1 - INT_Y0) * INT_Z
+    img = src.resize((W, H), Image.LANCZOS, box=box)
+    img = img.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGBA")
+    arr = np.asarray(img).copy()
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    wx = INT_X0 + (xx + 0.5) / INT_Z
+    wy = INT_Y0 + (yy + 0.5) / INT_Z
+    prof = hull_profile(wx)
+    hull = (np.abs(wy - 640) <= prof + 0.5) & (prof > 0.5)
+    arr[~hull] = 0
+    return arr, (INT_X0, INT_Y0)
+
+
+# Furniture in the paint-over that blocks movement: world rects (x0, y0, x1, y1)
+INTERIOR_SOLIDS = [
+    (887, 592, 923, 611),    # lockers top-left
+    (866, 604, 884, 628),    # rear machine
+    (934, 598, 959, 621),    # crate
+    (1027, 594, 1049, 610),  # orange crate
+    (1059, 594, 1085, 619),  # generator
+    (1102, 584, 1164, 606),  # cockpit console bank
+    (1111, 634, 1139, 653),  # pilot console
+    (1167, 620, 1186, 652),  # side panels
+    (935, 660, 959, 680),    # crate bottom
+    (1056, 664, 1083, 688),  # machine bottom
+    (900, 672, 910, 702),    # cabinets bottom-left
+]
