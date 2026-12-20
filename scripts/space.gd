@@ -7,6 +7,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const RobotScript := preload("res://scripts/robot.gd")
 const CrewmateScript := preload("res://scripts/crewmate.gd")
 const StarmapScript := preload("res://scripts/starmap.gd")
+const CombatScript := preload("res://scripts/combat.gd")
 
 const INTERIOR_TEX := preload("res://art/space/ship_interior_intact.png")
 const SHELL_TEX := preload("res://art/space/ship_shell.png")
@@ -35,6 +36,9 @@ var hud: CanvasLayer
 var robot_line: Label
 var t := 0.0
 var planet: Sprite2D
+var world: Node2D
+var combat: Node
+var amb: CanvasModulate
 
 
 func _ready() -> void:
@@ -66,7 +70,7 @@ func _ready() -> void:
 	interior.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(interior)
 
-	var world := Node2D.new()
+	world = Node2D.new()
 	world.y_sort_enabled = true
 	add_child(world)
 	_build_walls()
@@ -104,7 +108,7 @@ func _ready() -> void:
 		pl.color = l[2]
 		pl.energy = 0.55
 		add_child(pl)
-	var amb := CanvasModulate.new()
+	amb = CanvasModulate.new()
 	amb.color = Color(0.78, 0.8, 0.88)
 	add_child(amb)
 
@@ -113,6 +117,9 @@ func _ready() -> void:
 	starmap.visible = false
 	add_child(starmap)
 	starmap.closed.connect(func() -> void: hud.visible = true)
+	combat = CombatScript.new()
+	add_child(combat)
+	combat.setup(self)
 
 	if "--shots" in OS.get_cmdline_user_args():
 		_run_shots()
@@ -192,7 +199,10 @@ func _build_hud() -> void:
 	robot_line.offset_top = -40
 	robot_line.offset_bottom = -22
 	robot_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(robot_line)
+	var talk := CanvasLayer.new()
+	talk.layer = 15
+	add_child(talk)
+	talk.add_child(robot_line)
 
 
 func _label(text: String, size: int, col: Color) -> Label:
@@ -230,7 +240,9 @@ func open_map() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	var cam: Camera2D = player.camera
+	var cam: Camera2D = get_viewport().get_camera_2d()
+	if cam == null:
+		return
 	planet.global_position = cam.get_screen_center_position() + Vector2(255, 150) / cam.zoom
 	planet.scale = Vector2(0.6, 0.6) / cam.zoom
 	for i in plumes.size():
@@ -262,6 +274,10 @@ func _run_shots() -> void:
 			"Sensoren melden: viel Nichts. Mit Sternen drin."],
 		["s3_sternenkarte", Vector2(1000, 660), Vector2.DOWN, "map", ""],
 		["s4_sternenkarte_fremde", Vector2(1000, 660), Vector2.DOWN, "map_race", ""],
+		["s5_kampf_pause", Vector2(1000, 660), Vector2.RIGHT, "combat",
+			"Pause. Gut. Panik in Zeitlupe ist effizienter."],
+		["s6_entern", Vector2(990, 666), Vector2.DOWN, "board",
+			"Besuch. Bewaffnet. Ich hätte aufgeräumt."],
 	]
 	for s in shots:
 		player.global_position = s[1]
@@ -276,6 +292,14 @@ func _run_shots() -> void:
 			"map":
 				open_map()
 				starmap.select_by_name("Kessra IV")
+			"combat":
+				starmap.close()
+				hud.visible = false
+				combat.set_active(true)
+			"board":
+				combat.start_boarding()
+				combat.set_active(true)
+				amb.color = Color(0.5, 0.42, 0.44)
 			"map_race":
 				open_map()
 				starmap.select_by_name("Signal: Khar")

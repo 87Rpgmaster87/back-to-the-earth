@@ -337,10 +337,106 @@ def gen_plume():
     Image.fromarray(out.astype(np.uint8)).save(os.path.join(OUT, "plume.png"))
 
 
+
+
+# ------------------------------------------------------------------ Khar (enemy race, preview)
+KH_D = ["#140c0a", "#22140f", "#331d14", "#4a2a1a", "#623a22", "#7c4e2e", "#97653d"]
+KH_GLOW = "#e0463a"
+
+
+def gen_khar_ship(seed=9):
+    """Khar raider, top-down, nose pointing left (towards the Lumen). 300x170 px (1 px = 1 world px)."""
+    W, H = 300, 170
+    rng = random.Random(seed)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    cy = H / 2
+    u = xx / W
+    m = Image.new("L", (W, H), 0)
+    md = ImageDraw.Draw(m)
+    # core hull: long arrowhead
+    md.polygon([(30, cy), (90, cy - 30), (230, cy - 26), (285, cy - 14), (285, cy + 14), (230, cy + 26), (90, cy + 30)], fill=255)
+    for sgn in (-1, 1):
+        # forward claws (curve towards the nose)
+        md.polygon([(110, cy + sgn * 24), (70, cy + sgn * 52), (20, cy + sgn * 60), (4, cy + sgn * 50),
+                    (40, cy + sgn * 46), (80, cy + sgn * 34)], fill=255)
+        # swept rear blades
+        md.polygon([(170, cy + sgn * 24), (220, cy + sgn * 70), (262, cy + sgn * 82), (246, cy + sgn * 58),
+                    (236, cy + sgn * 24)], fill=255)
+        # small spikes along the claws
+        for x in (40, 60):
+            md.polygon([(x, cy + sgn * 48), (x + 6, cy + sgn * 64), (x + 10, cy + sgn * 46)], fill=255)
+    body = np.asarray(m) > 0
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    a = np.zeros((H, W, 4), np.uint8)
+    d = erode_dist(body, 12)
+    lit = np.clip(1.0 - (yy - cy) / 90 - (xx - W / 2) / 600, 0, 2)
+    lvl = np.clip((d / 12) * 3 + lit * 1.6, 0, len(KH_D) - 1)
+    bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) / 16
+    bt = np.tile(bayer, (H // 4 + 1, W // 4 + 1))[:H, :W]
+    idx = np.clip(np.floor(lvl + bt - 0.5), 0, len(KH_D) - 1).astype(int)
+    pal = np.array([hx(c) for c in KH_D], np.uint8)
+    a[body] = pal[idx[body]]
+    a[body & (d <= 1)] = hx(KH_D[0])
+    # plating seams
+    for x in range(100, 280, 22):
+        col = body & (np.abs(xx - x) < 1) & (d > 3) & (np.abs(yy - cy) < 28)
+        a[col] = hx(KH_D[1])
+    # spine + glowing slits
+    spine = body & (np.abs(yy - cy) < 3) & (u > 0.3) & (u < 0.9)
+    a[spine] = hx(KH_D[5])
+    im = Image.fromarray(a)
+    dr = ImageDraw.Draw(im)
+    for x in range(100, 240, 26):
+        for sgn in (-1, 1):
+            y = cy + sgn * 16
+            dr.line([(x, y), (x + 10, y + sgn * 3)], fill=hx(KH_GLOW), width=2)
+    # engines (stern)
+    for y in (cy - 12, cy + 12):
+        dr.ellipse([W - 24, y - 7, W - 10, y + 7], fill=hx(KH_D[0]), outline=hx(KH_D[3]))
+        dr.ellipse([W - 20, y - 3, W - 14, y + 3], fill=hx("#ff7a3a"))
+    # bridge eye
+    dr.ellipse([70, cy - 8, 90, cy + 8], fill=hx(KH_D[0]))
+    dr.ellipse([74, cy - 4, 86, cy + 4], fill=hx(KH_GLOW))
+    im.save(os.path.join(OUT, "khar_ship.png"))
+
+
+def gen_khar_soldier():
+    """Khar boarder: tall, hunched, bronze carapace, red visor slit. 3/4 top-down, 64x80 (scaled 0.5 in game)."""
+    W, H = 64, 80
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    O = hx(KH_D[0])
+    d.ellipse([16, 70, 48, 78], fill=(0, 0, 0, 90))                     # shadow
+    # legs (digitigrade)
+    for x0, s in ((22, -1), (36, 1)):
+        d.polygon([(x0, 48), (x0 + 6, 48), (x0 + 6 + s * 3, 60), (x0 + 4, 74), (x0 - 1, 74), (x0 + 1 + s * 2, 60)], fill=hx(KH_D[3]), outline=O)
+    # torso
+    d.polygon([(18, 24), (46, 24), (50, 36), (42, 52), (22, 52), (14, 36)], fill=hx(KH_D[4]), outline=O)
+    d.polygon([(22, 28), (42, 28), (44, 36), (38, 46), (26, 46), (20, 36)], fill=hx(KH_D[5]))
+    d.line([(32, 28), (32, 46)], fill=hx(KH_D[3]))
+    # shoulder plates with spikes
+    for cx, s in ((14, -1), (50, 1)):
+        d.polygon([(cx - 8, 26), (cx + 8, 22), (cx + 10, 32), (cx - 6, 36)], fill=hx(KH_D[5]), outline=O)
+        d.polygon([(cx + s * 2, 22), (cx + s * 8, 12), (cx + s * 6, 24)], fill=hx(KH_D[6]), outline=O)
+    # arms + blade weapon
+    d.line([(10, 34), (8, 50)], fill=hx(KH_D[3]), width=5)
+    d.line([(54, 34), (56, 48)], fill=hx(KH_D[3]), width=5)
+    d.polygon([(55, 46), (60, 46), (62, 66), (57, 70)], fill=hx("#5d646c"), outline=O)
+    d.line([(58, 50), (60, 64)], fill=hx(KH_GLOW))
+    # head: elongated helmet, visor slit
+    d.polygon([(25, 8), (39, 8), (42, 18), (36, 26), (28, 26), (22, 18)], fill=hx(KH_D[4]), outline=O)
+    d.polygon([(27, 4), (37, 4), (39, 9), (25, 9)], fill=hx(KH_D[5]), outline=O)
+    d.line([(26, 16), (38, 16)], fill=hx(KH_GLOW), width=2)
+    d.point([(27, 15), (37, 15)], fill=hx("#ffb0a0"))
+    im.save(os.path.join(OUT, "khar_soldier.png"))
+
+
 if __name__ == "__main__":
     gen_interior()
     gen_shell()
     gen_stars()
     gen_planet()
     gen_plume()
+    gen_khar_ship()
+    gen_khar_soldier()
     print("ok")
