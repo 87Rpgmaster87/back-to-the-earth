@@ -4,7 +4,7 @@ import os, sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-PX = 160
+PX = 320
 DIRS = ["down", "up", "right", "left"]
 ANIMS = {"walk": ("fr", 8), "run": ("fr", 8), "idle": ("fr2", 8), "sniff": ("fr2", 8), "attack": ("fr2", 8),
          "scratch": ("fr2", 8), "roar": ("fr2", 8), "hit": ("fr2", 4), "death": ("fr2", 8)}
@@ -35,7 +35,7 @@ def glow(sheet):
     out[violet] = (190, 90, 255, 255)
     out[teal] = (80, 255, 230, 255)
     img = Image.fromarray(out, "RGBA")
-    return Image.alpha_composite(img.filter(ImageFilter.GaussianBlur(1.5)), img)
+    return Image.alpha_composite(img.filter(ImageFilter.GaussianBlur(3)), img)
 
 
 if __name__ == "__main__":

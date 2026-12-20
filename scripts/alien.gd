@@ -3,11 +3,11 @@ const MapData := preload("res://scripts/map_data.gd")
 ## Dornläufer: hunts by sight, light, blood and noise. Mostly active at dusk/night.
 ## States: roam -> investigate (noise/blood/last seen) -> hunt (sees player) -> siege (barricade) -> leave.
 
-## sprite sheets from the 3D model (tools/alien3d): rows down, up, right, left; 160 px cells
+## sprite sheets from the 3D model (tools/alien3d): rows down, up, right, left; 320 px cells
 const ANIMS := {"walk": [8, 9.0, true], "run": [8, 15.0, true], "idle": [8, 5.0, true], "sniff": [8, 7.0, true],
 	"attack": [8, 14.0, false], "scratch": [8, 10.0, true], "roar": [8, 10.0, false], "hit": [4, 10.0, false], "death": [8, 8.0, false]}
 const ROWS := ["down", "up", "right", "left"]
-const CELL := 160
+const CELL := 320
 const ENTRANCES := {
 	"hatch": {"out": Vector2(992, 738), "in": Vector2(992, 686), "label": "Luke", "hp": 14},
 	"breach": {"out": Vector2(980, 538), "in": Vector2(980, 592), "label": "Riss", "hp": 22},
@@ -56,8 +56,8 @@ func _ready() -> void:
 	collision_layer = 0   # walks through crew/robot, blocked by walls/trees/barricades
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = _frames("")
-	sprite.scale = Vector2(0.6, 0.6)
-	sprite.offset = Vector2(0, -18)
+	sprite.scale = Vector2(0.3, 0.3)
+	sprite.offset = Vector2(0, -36)
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.light_mask = 2
 	add_child(sprite)
