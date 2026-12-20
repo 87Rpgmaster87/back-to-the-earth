@@ -132,7 +132,7 @@ func _draw() -> void:
 		# meniscus: bright 1px top edge
 		draw_rect(Rect2(r.position.x, r.position.y, BAR_W, 1.0), Color(0.8, 0.93, 1.0, a * flicker))
 	# tick marks at LOW / CRIT
-	for lvl in [LOW, CRIT]:
+	for lvl: float in [LOW, CRIT]:
 		var y := BAR_H * (1.0 - lvl / 100.0)
 		draw_rect(Rect2(BAR_W, y, 1.0, 1.0), Color(0.75, 0.85, 1.0, 0.6 * a))
 	if state == State.REFILL:
