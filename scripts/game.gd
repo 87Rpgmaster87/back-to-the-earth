@@ -9,6 +9,8 @@ signal died(reason: String)
 signal tools_changed
 signal inventory_changed
 signal stats_changed
+## one stat pulled another (ring shows a spark from -> to)
+signal synergy(from: String, to: String)
 ## Noise event (pos, radius in px): aliens will react in M2.
 signal noise(pos: Vector2, radius: float)
 
@@ -40,6 +42,9 @@ var water_sips := 3
 ## seconds left that animal blood masks your scent
 var scent_mask := 0.0
 var _starve_t := 0.0
+var _syn_t := 0.0
+## set by Main every frame: survivor stands inside the hull
+var in_hull := true
 var _warned := {}
 const INV_SLOTS := 12
 const PARTS := ["Kopf", "Rumpf", "Linker Arm", "Rechter Arm", "Linkes Bein", "Rechtes Bein"]
@@ -129,6 +134,7 @@ func reset_run() -> void:
 	water_sips = 3
 	scent_mask = 0.0
 	_warned = {}
+	_syn_t = 0.0
 	barricade_hp = {}
 	moral = 70
 	health = 100
@@ -285,6 +291,7 @@ func tick_survival(delta: float, inside: bool, day_len := 600.0) -> void:
 	_warn("hunger", hunger < 25.0, "Dein Magen knurrt lauter als die Aliens. Iss was.")
 	_warn("thirst", thirst < 25.0, "Lippen rissig. Trink was, bevor du halluzinierst.")
 	_warn("oxygen", oxygen < 30.0, "Sauerstoff knapp. Zurück ins Wrack oder Patrone.")
+	_tick_synergy(delta)
 	_starve_t += delta
 	if _starve_t >= 3.0:
 		_starve_t = 0.0
@@ -304,6 +311,42 @@ func tick_survival(delta: float, inside: bool, day_len := 600.0) -> void:
 				dead = true
 				died.emit(why)
 		stats_changed.emit()
+
+
+## Stats feed each other (every 20 s): hunger gnaws at morale, thirst at health,
+## and fed + watered + steady nerves slowly heal you.
+func _tick_synergy(delta: float) -> void:
+	_syn_t += delta
+	if _syn_t < 20.0:
+		return
+	_syn_t = 0.0
+	if hunger < 25.0 and moral > 0:
+		moral -= 1
+		synergy.emit("hunger", "moral")
+	if thirst < 25.0 and health > 1:
+		health -= 1
+		health_changed.emit(health)
+		synergy.emit("thirst", "health")
+	if hunger > 50.0 and thirst > 50.0 and moral > 50 and health < 100 and not bleeding:
+		health += 1
+		health_changed.emit(health)
+		synergy.emit("moral", "health")
+
+
+## Walk speed from the body's state (O2 is handled by the head gauge).
+func move_factor() -> float:
+	var f := 1.0
+	if hunger < 25.0:
+		f *= 0.9
+	if thirst < 25.0:
+		f *= 0.9
+	if moral < 25:
+		f *= 0.92
+	if health < 30:
+		f *= 0.85
+	if not in_hull and oxygen < 30.0:
+		f *= lerpf(0.6, 1.0, oxygen / 30.0)
+	return f
 
 
 func _warn(key: String, cond: bool, text: String) -> void:

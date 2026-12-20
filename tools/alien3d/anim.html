@@ -1,0 +1,117 @@
+<!DOCTYPE html><html><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const S=640;
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+r.setSize(S,S); r.setClearColor(0x000000,0); document.body.appendChild(r.domElement);
+r.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xe6dcc8,0x34301f,2.3));
+const sun=new THREE.DirectionalLight(0xfff0d8,2.8); sun.position.set(-1,2.2,1.0); scene.add(sun);
+const E=0.62;
+const cam=new THREE.OrthographicCamera(-E,E,E,-E,0.01,10);
+const pivot=new THREE.Group(); scene.add(pivot);
+let parts=[];
+// legs: side (+1 = +x), hip pivot z, foot z
+const LEGS=[];
+for(const s of [1,-1]){
+  const hz = s>0? [0.17,0.03,-0.13] : [0.2,0.06,-0.13];
+  const fz = s>0? [0.27,0.06,-0.25] : [0.40,0.13,-0.25];
+  for(let k=0;k<3;k++) LEGS.push({s,k,hip:new THREE.Vector3(s*0.11,0.22,hz[k]),fz:fz[k]});
+}
+const GROUPOF=(l)=>((l.k+(l.s>0?0:1))%2); // tripod: R1 L2 R3 | L1 R2 L3
+const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+new GLTFLoader().load('alien.glb',g=>{
+  pivot.add(g.scene);
+  g.scene.traverse(o=>{ if(o.isMesh){
+    const pos=o.geometry.attributes.position; const t=o.position;
+    const base=new Float32Array(pos.array.length);
+    const leg=new Int8Array(pos.count), w=new Float32Array(pos.count);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i)+t.x,y=pos.getY(i)+t.y,z=pos.getZ(i)+t.z;
+      base[i*3]=x;base[i*3+1]=y;base[i*3+2]=z;
+      const ax=Math.abs(x);
+      let ww=sm(0.09,0.17,ax)*sm(0.30,0.20,y);
+      if(z<-0.33) ww=0; // tail
+      w[i]=ww;
+      // nearest leg on that side by z (weighted toward foot z for low verts)
+      const s=x>=0?1:-1; let best=-1,bd=9;
+      for(let li=0;li<6;li++){const L=LEGS[li]; if(L.s!==s)continue;
+        const lz=L.hip.z+(L.fz-L.hip.z)*sm(0.22,0.02,y); const d=Math.abs(z-lz); if(d<bd){bd=d;best=li;}}
+      leg[i]=best;
+    }
+    parts.push({o,pos,base,leg,w});
+  }});
+  window.ready=true;
+});
+const q=new THREE.Quaternion(),v=new THREE.Vector3(),ax=new THREE.Vector3();
+window.G={amp:1,stride:1,lift:1};
+const G0={amp:1,stride:1,lift:1,wave:1,headPitch:0,headYaw:0,tail:0,front:0,frontAlt:0,bodyPitch:0,dy:0,dz:0,roll:0,curl:0,mand:0};
+const X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1);
+function pose(ph){ // ph 0..1 walk cycle
+  const legQ=LEGS.map(L=>{
+    const p=(ph+0.5*GROUPOF(L))%1;
+    let yaw,lift;
+    if(p<0.5){const t=p/0.5; yaw=0.62*G.stride*(0.5-t); lift=0;}           // stance: sweep back
+    else {const t=(p-0.5)/0.5; yaw=0.62*G.stride*(t-0.5); lift=0.32*G.lift*Math.sin(Math.PI*t);} // swing: forward + up
+    const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), yaw*L.s);   // forward swing
+    const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), (lift+G.curl)*L.s);  // raise outward leg / curl
+    let qq=qz.multiply(qy);
+    if(L.k===0 && (G.front||G.frontAlt)){ // front legs: raise + claw
+      const a=-(G.front+G.frontAlt*(L.s>0?1:-1));
+      qq=new THREE.Quaternion().setFromAxisAngle(X,a).multiply(qq);
+    }
+    return qq;
+  });
+  const bob=0.010*Math.cos(ph*4*Math.PI), roll=0.025*Math.sin(ph*2*Math.PI);
+  const th=ph*2*Math.PI*G.wave, K=2*Math.PI/1.15;
+  const amp=(z)=> z>0.25 ? 0.035+0.06*sm(0.25,0.5,z) : (z<-0.2 ? 0.05+0.16*sm(-0.2,-0.55,z) : 0.05);
+  const rollQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),roll);
+  const yQ=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0);
+  for(const P of parts){
+    const {pos,base,leg,w,o}=P; const t=o.position;
+    for(let i=0;i<pos.count;i++){
+      v.set(base[i*3],base[i*3+1],base[i*3+2]);
+      const wi=w[i];
+      let zref=v.z;
+      if(wi>0.001){
+        const L=LEGS[leg[i]];
+        q.identity().slerp(legQ[leg[i]],wi);
+        v.sub(L.hip).applyQuaternion(q).add(L.hip);
+        zref=v.z+(L.hip.z-v.z)*wi;
+      }
+      // lateral S-wave travelling along the spine (monitor-lizard gait)
+      const a=amp(zref)*G.amp, ph2=th+K*zref;
+      const dx=a*Math.sin(ph2), ang=Math.atan(a*K*Math.cos(ph2));
+      yQ.setFromAxisAngle(Y,ang*(1-0.6*wi));
+      v.z-=zref; v.applyQuaternion(yQ); v.z+=zref; v.x+=dx*(1-0.7*wi);
+      const bw=sm(0.05,0.2,v.y);
+      if(bw>0){ const vv=v.clone().applyQuaternion(rollQ); v.lerp(vv,bw); v.y+=bob*bw; }
+      // head: pitch (+ = down) / yaw around the neck
+      const hw=sm(0.24,0.36,v.z)*(1-wi);
+      if(hw>0 && (G.headPitch||G.headYaw)){
+        const hq=new THREE.Quaternion().setFromAxisAngle(Y,G.headYaw*hw).multiply(new THREE.Quaternion().setFromAxisAngle(X,G.headPitch*hw));
+        v.sub(NECK).applyQuaternion(hq).add(NECK);
+      }
+      // tail strike: rotate forward over the body
+      const tw=sm(-0.26,-0.5,v.z);
+      if(G.tail && tw>0){ const tq=new THREE.Quaternion().setFromAxisAngle(X,G.tail*Math.min(tw,1.2)); v.sub(TAILP).applyQuaternion(tq).add(TAILP); }
+      // whole body: pitch (rear up), roll (death), offset (lunge / crouch)
+      if(G.bodyPitch){ const bq=new THREE.Quaternion().setFromAxisAngle(X,G.bodyPitch); v.sub(HIPB).applyQuaternion(bq).add(HIPB); }
+      if(G.roll){ const rq=new THREE.Quaternion().setFromAxisAngle(Z,G.roll); v.applyQuaternion(rq); }
+      v.y+=G.dy*sm(0.02,0.15,v.y)+(G.roll?0:0); v.z+=G.dz;
+      pos.setXYZ(i,v.x-t.x,v.y-t.y,v.z-t.z);
+    }
+    pos.needsUpdate=true;
+  }
+}
+const NECK=new THREE.Vector3(0,0.24,0.28),TAILP=new THREE.Vector3(0,0.3,-0.3),HIPB=new THREE.Vector3(0,0,-0.25);
+window.shot=(ph,yaw,elev,g)=>{ for(const k in G0) G[k]=G0[k]; if(g) Object.assign(G,g);
+  pose(ph);
+  pivot.rotation.y=THREE.MathUtils.degToRad(yaw);
+  const e=THREE.MathUtils.degToRad(elev);
+  cam.position.set(0,0.2+Math.sin(e)*3,Math.cos(e)*3); cam.lookAt(0,0.2,0);
+  r.render(scene,cam); return r.domElement.toDataURL('image/png');};
+</script></body></html>

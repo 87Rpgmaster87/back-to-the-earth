@@ -6,6 +6,9 @@ const SHEET := preload("res://art/player.png")
 const CONE := preload("res://art/light_cone.png")
 const RADIAL := preload("res://art/light_radial.png")
 const LEAVES := preload("res://art/leaf_pile.png")
+const BREATH := preload("res://audio/breath.wav")
+const RingScript := preload("res://scripts/stat_ring.gd")
+const GaugeScript := preload("res://scripts/o2_gauge.gd")
 const DIRS := ["down", "up", "side"]
 const FRAME := 128
 
@@ -18,6 +21,12 @@ var glow: PointLight2D
 var camera: Camera2D
 var is_hidden := false
 var leaf_pile: Sprite2D
+var ring: Node2D
+var o2_gauge: Node2D
+var breath: AudioStreamPlayer
+var stumble_t := 0.0      # > 0: stumbling (critical O2)
+var stumble_cd := 2.0
+var limp_t := 0.0
 
 
 func _ready() -> void:
@@ -39,6 +48,9 @@ func _ready() -> void:
 		frames.set_animation_loop("walk_" + dir, true)
 		for f in range(1, 5):
 			frames.add_frame("walk_" + dir, _frame(row, f))
+	ring = RingScript.new()
+	ring.player = self
+	add_child(ring)
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = frames
 	sprite.centered = false
@@ -48,6 +60,17 @@ func _ready() -> void:
 	sprite.light_mask = 2 | 4
 	add_child(sprite)
 	sprite.play("idle_down")
+	o2_gauge = GaugeScript.new()
+	o2_gauge.player = self
+	add_child(o2_gauge)
+	breath = AudioStreamPlayer.new()
+	var st := BREATH.duplicate() as AudioStreamWAV
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_begin = 0
+	st.loop_end = int(st.get_length() * st.mix_rate)
+	breath.stream = st
+	breath.volume_db = -40.0
+	add_child(breath)
 
 	# Tiny personal glow: at night this is all you see. On purpose.
 	glow = PointLight2D.new()
@@ -102,14 +125,52 @@ func _physics_process(delta: float) -> void:
 		input = Game.stick_vector.limit_length(1.0)
 	if is_hidden or Game.dead:
 		input = Vector2.ZERO
-	velocity = input * SPEED
+	velocity = input * SPEED * _speed_mult(delta)
 	move_and_slide()
+	_update_breath(delta)
 
 	var moving := input.length() > 0.15
 	if moving:
 		facing = input.normalized()
 	_update_anim(moving)
 	lamp.rotation = lerp_angle(lamp.rotation, facing.angle(), clampf(14.0 * delta, 0.0, 1.0))
+
+
+## Body state -> gait: hungry/thirsty/low morale = sluggish, hurt = limp,
+## critical O2 = stumbling. Animation slows with it.
+func _speed_mult(delta: float) -> float:
+	var f: float = Game.move_factor()
+	if Game.health < 30:
+		limp_t += delta
+		f *= 0.8 + 0.2 * absf(sin(limp_t * 5.0))
+	var crit: bool = o2_gauge.state == GaugeScript.State.CRITICAL
+	if crit:
+		stumble_cd -= delta
+		if stumble_cd <= 0.0:
+			stumble_cd = randf_range(1.4, 2.8)
+			stumble_t = 0.35
+	if stumble_t > 0.0:
+		stumble_t -= delta
+		f *= 0.2
+	sprite.speed_scale = clampf(f, 0.5, 1.0)
+	return f
+
+
+## Heavy breathing below 30 % O2 outside: louder and faster the lower it gets.
+func _update_breath(delta: float) -> void:
+	var o2: float = Game.oxygen
+	var want := not Game.in_hull and o2 < 30.0 and not Game.dead
+	if want:
+		var k := 1.0 - o2 / 30.0
+		breath.pitch_scale = lerpf(1.0, 1.4, k)
+		breath.volume_db = move_toward(breath.volume_db, lerpf(-16.0, -3.0, k), delta * 20.0)
+		if not breath.playing:
+			breath.volume_db = -30.0
+			breath.play()
+	elif breath.playing:
+		breath.volume_db = move_toward(breath.volume_db, -40.0, delta * 15.0)
+		if breath.volume_db <= -39.0:
+			breath.stop()
 
 
 func _update_anim(moving: bool) -> void:

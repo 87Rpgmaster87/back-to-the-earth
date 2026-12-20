@@ -3,7 +3,11 @@ const MapData := preload("res://scripts/map_data.gd")
 ## Dornläufer: hunts by sight, light, blood and noise. Mostly active at dusk/night.
 ## States: roam -> investigate (noise/blood/last seen) -> hunt (sees player) -> siege (barricade) -> leave.
 
-const TEX := preload("res://art/dornlaeufer.png")
+## sprite sheets from the 3D model (tools/alien3d): rows down, up, right, left; 320 px cells
+const ANIMS := {"walk": [8, 9.0, true], "run": [8, 15.0, true], "idle": [8, 5.0, true], "sniff": [8, 7.0, true],
+	"attack": [8, 14.0, false], "scratch": [8, 10.0, true], "roar": [8, 10.0, false], "hit": [4, 10.0, false], "death": [8, 8.0, false]}
+const ROWS := ["down", "up", "right", "left"]
+const CELL := 320
 const ENTRANCES := {
 	"hatch": {"out": Vector2(992, 738), "in": Vector2(992, 686), "label": "Luke", "hp": 14},
 	"breach": {"out": Vector2(980, 538), "in": Vector2(980, 592), "label": "Riss", "hp": 22},
@@ -29,8 +33,11 @@ var detour_t := 0.0
 var last_pos := Vector2.ZERO
 var think_t := 0.0
 var saw_player := false
-var sprite: Sprite2D
-var glow: Sprite2D
+var sprite: AnimatedSprite2D
+var glow: AnimatedSprite2D
+var facing := "right"
+var oneshot := ""
+var hold_t := 0.0
 var anim_t := 0.0
 var rng := RandomNumberGenerator.new()
 
@@ -47,19 +54,22 @@ func _ready() -> void:
 	cs.position = Vector2(0, -5)
 	add_child(cs)
 	collision_layer = 0   # walks through crew/robot, blocked by walls/trees/barricades
-	sprite = Sprite2D.new()
-	sprite.texture = TEX
-	sprite.scale = Vector2(0.25, 0.25)
-	sprite.offset = Vector2(0, -TEX.get_height() / 2.0 + 4)
+	sprite = AnimatedSprite2D.new()
+	sprite.sprite_frames = _frames("")
+	sprite.scale = Vector2(0.3, 0.3)
+	sprite.offset = Vector2(0, -36)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.light_mask = 2
 	add_child(sprite)
+	sprite.animation_finished.connect(func() -> void: oneshot = "")
 	# night: violet spikes + teal accents glow like the plants
-	glow = Sprite2D.new()
-	glow.texture = preload("res://art/dornlaeufer_glow.png")
+	glow = AnimatedSprite2D.new()
+	glow.sprite_frames = _frames("_glow")
 	glow.offset = sprite.offset
+	glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	glow.material = main.glow_mat
 	sprite.add_child(glow)
-	glow.scale = Vector2.ONE
+	_play("idle")
 	Game.noise.connect(_on_noise)
 	_pick_roam()
 	last_pos = global_position
@@ -73,11 +83,15 @@ func _physics_process(delta: float) -> void:
 	if think_t <= 0.0:
 		think_t = 0.15
 		_think()
-	match state:
-		"siege":
-			_siege(delta)
-		_:
-			_move(delta)
+	if hold_t > 0.0:
+		hold_t -= delta
+		velocity = Vector2.ZERO
+	else:
+		match state:
+			"siege":
+				_siege(delta)
+			_:
+				_move(delta)
 	_animate(delta)
 
 
@@ -101,6 +115,8 @@ func _think() -> void:
 			if not saw_player:
 				Game.set_fast(false)
 				Game.say("Er hat dich gesehen. Lauf.")
+				_face(player.global_position - global_position)
+				play_once("roar", 0.45)
 				Game.moral = maxi(Game.moral - 6, 0)
 				Game.stats_changed.emit()
 			saw_player = true
@@ -182,6 +198,8 @@ func _remembered() -> bool:
 
 func _bite() -> void:
 	bite_cd = 1.6
+	_face(player.global_position - global_position)
+	play_once("attack", 0.35)
 	var part: String = Game.PARTS[rng.randi() % Game.PARTS.size()]
 	var dmg := rng.randi_range(18, 30)
 	Game.hurt(dmg, "Vom Dornläufer zerrissen.", part, "Biss")
@@ -299,6 +317,7 @@ func _start_siege(id: String) -> void:
 		Game.barricade_hp[id] = ENTRANCES[id]["hp"]
 	Game.set_fast(false)
 	Game.say("Etwas kratzt an der %s." % ENTRANCES[id]["label"])
+	main.on_siege(ENTRANCES[id]["label"])
 
 
 func _siege(delta: float) -> void:
@@ -334,18 +353,81 @@ func _siege(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ look
+static var _cache := {}
+
+
+static func _frames(suffix: String) -> SpriteFrames:
+	if _cache.has(suffix):
+		return _cache[suffix]
+	var sf := SpriteFrames.new()
+	sf.remove_animation("default")
+	for a in ANIMS:
+		var tex: Texture2D = load("res://art/alien/%s%s.png" % [a, suffix])
+		for r in ROWS.size():
+			var n := "%s_%s" % [a, ROWS[r]]
+			sf.add_animation(n)
+			sf.set_animation_speed(n, ANIMS[a][1])
+			sf.set_animation_loop(n, ANIMS[a][2])
+			for f in int(ANIMS[a][0]):
+				var at := AtlasTexture.new()
+				at.atlas = tex
+				at.region = Rect2(f * CELL, r * CELL, CELL, CELL)
+				sf.add_frame(n, at)
+	_cache[suffix] = sf
+	return sf
+
+
+func _play(a: String) -> void:
+	var n := "%s_%s" % [a, facing]
+	if sprite.animation != n:
+		var fr := sprite.frame
+		sprite.play(n)
+		glow.play(n)
+		if a in ["walk", "run"] and sprite.animation.begins_with(a):
+			sprite.frame = fr
+	glow.frame = sprite.frame
+
+
+## One-shot animation (attack, roar, hit); movement pauses while it plays.
+func play_once(a: String, hold := 0.0) -> void:
+	oneshot = a
+	hold_t = hold
+	var n := "%s_%s" % [a, facing]
+	sprite.play(n)
+	glow.play(n)
+	sprite.frame = 0
+
+
+func _face(dir: Vector2) -> void:
+	if dir.length() < 0.01:
+		return
+	if absf(dir.x) > absf(dir.y) * 0.8:
+		facing = "right" if dir.x > 0.0 else "left"
+	else:
+		facing = "down" if dir.y > 0.0 else "up"
+
+
 func _animate(delta: float) -> void:
 	var moving := velocity.length() > 4.0
-	anim_t += delta * (velocity.length() / 6.0 if moving else 1.2)
-	if absf(velocity.x) > 2.0:
-		sprite.flip_h = velocity.x < 0.0
-		glow.flip_h = sprite.flip_h
+	if moving:
+		_face(velocity)
+	elif state == "siege" and siege_id != "":
+		_face((ENTRANCES[siege_id]["in"] as Vector2) - global_position)
+	elif state == "hunt":
+		_face(player.global_position - global_position)
+	if oneshot != "":
+		glow.frame = sprite.frame
+		return
 	if state == "siege":
-		sprite.rotation = sin(anim_t * 9.0) * 0.06
-		sprite.position = Vector2(sin(anim_t * 18.0) * 1.5, 0)
+		_play("scratch")
 	elif moving:
-		sprite.position.y = -absf(sin(anim_t)) * 2.0
-		sprite.rotation = sin(anim_t) * 0.035
+		_play("run" if state == "hunt" else "walk")
+		sprite.speed_scale = clampf(velocity.length() / (70.0 if state == "hunt" else 40.0), 0.5, 1.6)
+	elif state == "investigate":
+		sprite.speed_scale = 1.0
+		_play("sniff")
 	else:
-		sprite.position.y = sin(anim_t) * 0.6
-		sprite.rotation = 0.0
+		sprite.speed_scale = 1.0
+		_play("idle")
+	glow.speed_scale = sprite.speed_scale
+	glow.frame = sprite.frame
