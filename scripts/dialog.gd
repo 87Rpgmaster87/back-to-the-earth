@@ -283,10 +283,10 @@ func apply_fx(fx: Dictionary) -> void:
 	var li: int = int(lead["idx"]) if not lead.is_empty() else -1
 	Game.moral = clampi(Game.moral + int(fx.get("moral", 0)), 0, 100)
 	for k in ["A", "B"]:
-		var key := "rel_" + k.to_lower()
+		var key: String = "rel_" + String(k).to_lower()
 		if fx.has(key) and cast.has(k) and li >= 0:
 			Game.change_rel(li, int(cast[k]), int(fx[key]))
-		var mk := "mood_" + k.to_lower()
+		var mk: String = "mood_" + String(k).to_lower()
 		if fx.has(mk) and cast.has(k):
 			for c in Game.crew:
 				if int(c["idx"]) == int(cast[k]):
