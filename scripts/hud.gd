@@ -26,7 +26,7 @@ var btn_bag: Button
 var surv_label: Label
 var bars := {}
 var bleed_label: Label
-const BAR_DEFS := [["health", "Leben", Color(0.72, 0.3, 0.26)], ["hunger", "Hunger", Color(0.66, 0.56, 0.3)], ["thirst", "Durst", Color(0.33, 0.52, 0.66)], ["oxygen", "O2", Color(0.38, 0.62, 0.58)], ["moral", "Moral", Color(0.55, 0.47, 0.7)]]
+const BAR_DEFS := [["health", "Leben", Color(0.72, 0.3, 0.26)], ["hunger", "Hunger", Color(0.66, 0.56, 0.3)], ["thirst", "Durst", Color(0.3, 0.64, 0.62)], ["oxygen", "O2", Color(0.32, 0.6, 0.95)], ["moral", "Moral", Color(0.55, 0.47, 0.7)]]
 signal inventory_pressed
 var camera: Camera2D
 var touches := {}

@@ -142,6 +142,7 @@ func _ready() -> void:
 	world.add_child(robot)
 
 	ambient = CanvasModulate.new()
+	ambient.add_to_group("canvas_modulate")
 	add_child(ambient)
 
 	hud = HudScript.new()
@@ -448,6 +449,7 @@ func _process(delta: float) -> void:
 		if l.get_meta("flicker"):
 			var b: float = l.get_meta("base")
 			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
+	Game.in_hull = inside_hull(player.global_position)
 	if not freeze_time:
 		save_t -= delta
 		if save_t <= 0.0:
@@ -581,6 +583,10 @@ func _run_shots() -> void:
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
 		["15_nacht_neon_lampe", 0.70, true, Vector2(975, 800), Vector2.DOWN, ""],
+		["27_o2_ring_draussen", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "o2_out"],
+		["28_o2_knapp_daemmerung", 0.45, false, Vector2(975, 800), Vector2.RIGHT, "o2_low"],
+		["29_o2_kritisch_nacht", 0.70, true, Vector2(975, 800), Vector2.DOWN, "o2_crit"],
+		["30_o2_auffuellen_innen", 0.20, false, Vector2(1000, 650), Vector2.DOWN, "o2_in"],
 		["13_tot", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "dead"],
 	]
 	for s in shots:
@@ -710,6 +716,18 @@ func _run_shots() -> void:
 				else:
 					actions.fell(fb, true)
 					await get_tree().create_timer(1.6).timeout
+			"o2_out", "o2_low", "o2_crit", "o2_in":
+				var vals: Dictionary = {"o2_out": [85, 62.0, 48.0, 66, 52.0], "o2_low": [40, 22.0, 30.0, 35, 21.0],
+					"o2_crit": [24, 20.0, 8.0, 18, 7.0], "o2_in": [70, 55.0, 60.0, 60, 46.0]}
+				var v: Array = vals[extra]
+				Game.bleeding = false
+				Game.health = v[0]
+				Game.hunger = v[1]
+				Game.thirst = v[2]
+				Game.moral = v[3]
+				Game.oxygen = v[4]
+				Game.health_changed.emit(Game.health)
+				Game.stats_changed.emit()
 			"dead":
 				Game.hurt(999, "Von der Palme gestürzt.")
 			"hide":
@@ -721,6 +739,9 @@ func _run_shots() -> void:
 		for i in 3:
 			await get_tree().process_frame
 		player.camera.reset_smoothing()
+		Game.in_hull = inside_hull(player.global_position)
+		player.ring.snap()
+		player.o2_gauge.snap()
 		roof_alpha = 0.0 if inside_hull(player.global_position) else 1.0
 		for i in 20:
 			await get_tree().process_frame
