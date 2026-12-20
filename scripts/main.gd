@@ -4,11 +4,24 @@ extends Node2D
 const MapData := preload("res://scripts/map_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const CharScreenScript := preload("res://scripts/charscreen.gd")
+const AlienScript := preload("res://scripts/alien.gd")
+const SocialScript := preload("res://scripts/social.gd")
+const ActionsScript := preload("res://scripts/actions.gd")
+const RobotScript := preload("res://scripts/robot.gd")
+const Crew := preload("res://scripts/crew.gd")
 
 const GROUND := preload("res://art/ground.png")
 const RADIAL := preload("res://art/light_radial.png")
-const LAMP_TEX := preload("res://art/lamp.png")
-const WALLS_TEX := preload("res://art/walls.png")
+const ROOF_TEX := preload("res://art/ship_roof.png")
+const INTERIOR_TEX := preload("res://art/ship_interior.png")
+const ROOF_POS := Vector2(832, 536)
+const INTERIOR_POS := Vector2(840, 556)
+const HD_SCALE := 0.25
+## night bioluminescence (M87 neon references): shared material, one parameter per frame
+var glow_mat := ShaderMaterial.new()
+var glow_tex := {}
+var glow_t := 0.0
 ## Light masks: 1 = floor (receives shadows), 2 = walls/props/characters (lit, never shadowed)
 const MASK_FLOOR := 1
 const MASK_SOLID := 2
@@ -17,16 +30,10 @@ const MASK_SHIP := 4
 
 ## type -> [texture, hframes, base_pad, collider(Vector2 size or radius float), occluder size]
 var PROPS := {
-	"tree": [preload("res://art/trees.png"), 3, 6, 9.0, Vector2(12, 6)],
-	"palm": [preload("res://art/palms.png"), 3, 6, 5.0, Vector2(6, 4)],
-	"bush": [preload("res://art/bushes.png"), 3, 4, null, null],
-	"leafy": [preload("res://art/leafy.png"), 3, 4, null, null],
-	"fern": [preload("res://art/ferns.png"), 3, 3, null, null],
-	"rock": [preload("res://art/rocks.png"), 2, 4, Vector2(22, 10), Vector2(20, 8)],
 	"debris": [preload("res://art/debris.png"), 3, 4, Vector2(26, 10), Vector2(22, 6)],
-	"crate": [preload("res://art/crate.png"), 1, 3, Vector2(26, 16), Vector2(24, 14)],
-	"console": [preload("res://art/console.png"), 1, 4, Vector2(28, 14), Vector2(26, 12)],
 }
+var roof: Sprite2D
+var roof_alpha := 1.0
 
 const DAY_LENGTH := 240.0  # seconds for a full day in the prototype
 ## [t, ambient colour]
@@ -42,6 +49,11 @@ const AMBIENT_KEYS := [
 
 var player: CharacterBody2D
 var hud: CanvasLayer
+var charscreen: CanvasLayer
+var alien_spawn_cd := 25.0
+var social: Node
+var actions: Node
+var prop_nodes: Array = []
 var ambient: CanvasModulate
 var world: Node2D
 var lamps: Array[PointLight2D] = []
@@ -59,18 +71,26 @@ const AREA_LINES := {
 
 
 func _ready() -> void:
-	Game.time_of_day = 0.36
+	if not Game.resumed:
+		Game.time_of_day = 0.36
+	glow_mat.shader = preload("res://shaders/glow.gdshader")
+	if Game.crew.is_empty():
+		Game.start_run([0, 5, 10, 17])
 
 	var ground := Sprite2D.new()
 	ground.texture = GROUND
 	ground.centered = false
 	add_child(ground)
 
-	var walls_overlay := Sprite2D.new()
-	walls_overlay.texture = WALLS_TEX
-	walls_overlay.centered = false
-	walls_overlay.light_mask = MASK_SOLID | MASK_SHIP
-	add_child(walls_overlay)
+	# ship interior (M87's paint-over, 4x resolution)
+	var interior := Sprite2D.new()
+	interior.texture = INTERIOR_TEX
+	interior.centered = false
+	interior.position = INTERIOR_POS
+	interior.scale = Vector2(HD_SCALE, HD_SCALE)
+	interior.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	interior.light_mask = MASK_FLOOR | MASK_SHIP
+	add_child(interior)
 
 	var decals := Node2D.new()
 	add_child(decals)
@@ -82,7 +102,15 @@ func _ready() -> void:
 	_build_walls()
 	_build_bounds()
 	for o in MapData.OBJECTS:
-		_spawn_prop(o[0], o[1], Vector2(o[2], o[3]))
+		prop_nodes.append(_spawn_prop(o[0], o[1], Vector2(o[2], o[3])))
+	# roof: y-sorted at the ship's bottom edge, fades out while the player is inside
+	roof = Sprite2D.new()
+	roof.texture = ROOF_TEX
+	roof.centered = false
+	roof.position = Vector2(ROOF_POS.x, 716)
+	roof.offset = Vector2(0, ROOF_POS.y - 716)
+	roof.light_mask = MASK_SOLID
+	world.add_child(roof)
 	for l in MapData.LAMPS:
 		_spawn_lamp(decals, Vector2(l[0], l[1]), l[2])
 
@@ -90,6 +118,25 @@ func _ready() -> void:
 	player.position = MapData.SPAWN
 	world.add_child(player)
 	player.set_camera_limits(MapData.MAP_SIZE)
+	var lead := Game.leader()
+	if not lead.is_empty():
+		player.sprite.self_modulate = Crew.ROSTER[lead["idx"]][5]
+		if lead["injury"] != "" and not Game.resumed:
+			Game.health = 65
+			var inj: String = lead["injury"]
+			if "Bein" in inj:
+				Game.add_injury("Linkes Bein", "Bruch")
+			elif "Arm" in inj:
+				Game.add_injury("Rechter Arm", "Schnitt")
+			elif "Rippen" in inj:
+				Game.add_injury("Rumpf", "Bruch")
+			else:
+				Game.add_injury("Kopf", "Gehirnerschütterung")
+			Game.health_changed.emit(65)
+	var robot := RobotScript.new()
+	robot.target = player
+	robot.position = MapData.SPAWN + Vector2(12, 2)
+	world.add_child(robot)
 
 	ambient = CanvasModulate.new()
 	add_child(ambient)
@@ -98,18 +145,44 @@ func _ready() -> void:
 	add_child(hud)
 	hud.lamp_pressed.connect(player.toggle_lamp)
 	hud.cycle_pressed.connect(skip_phase)
+	charscreen = CharScreenScript.new()
+	add_child(charscreen)
+	hud.inventory_pressed.connect(charscreen.toggle)
+
+	actions = ActionsScript.new()
+	add_child(actions)
+	actions.setup(self, player, world, MapData.OBJECTS, prop_nodes)
+	actions.prompt_changed.connect(hud.set_prompt)
+	actions.progress_changed.connect(hud.set_progress)
+	hud.action_pressed.connect(actions.activate)
+	actions.fell_prompt_changed.connect(hud.set_fell_prompt)
+	hud.fell_pressed.connect(actions.activate_fell)
+	Game.died.connect(_on_died)
+	social = SocialScript.new()
+	add_child(social)
+	social.setup(self, actions, world)
+	if Game.resumed:
+		_restore_world(Game.loaded_world)
 
 	_update_cycle(0.0)
 	if "--shots" in OS.get_cmdline_user_args():
 		_run_shots()
 	else:
-		_intro()
+		if Game.resumed:
+			Game.resumed = false
+		else:
+			_intro()
 
 
 func _intro() -> void:
 	await get_tree().create_timer(1.0).timeout
 	Game.say("Notsystem: Absturz überlebt. Glückwunsch. Das war der leichte Teil.")
 	await get_tree().create_timer(5.0).timeout
+	for c in Game.crew:
+		if c["injury"] != "":
+			var r: Array = Crew.ROSTER[c["idx"]]
+			Game.say("Crew-Bericht: %s (%s) – %s." % [r[0], r[1], c["injury"]])
+			await get_tree().create_timer(5.0).timeout
 	Game.say("Es wird dunkel. Die Lampe hilft beim Sehen. Und beim Gesehenwerden.")
 
 
@@ -126,7 +199,7 @@ func _occluder(size: Vector2, centre: Vector2) -> LightOccluder2D:
 
 
 func _build_walls() -> void:
-	for r: Rect2 in MapData.WALLS:
+	for r: Rect2 in MapData.WALLS + MapData.FURNITURE:
 		var body := StaticBody2D.new()
 		body.position = r.position
 		var cs := CollisionShape2D.new()
@@ -135,7 +208,8 @@ func _build_walls() -> void:
 		cs.shape = shape
 		cs.position = r.size / 2.0
 		body.add_child(cs)
-		body.add_child(_occluder(r.size, r.size / 2.0))
+		if r in MapData.WALLS:
+			body.add_child(_occluder(r.size, r.size / 2.0))
 		add_child(body)
 
 
@@ -154,8 +228,21 @@ func _build_bounds() -> void:
 		add_child(body)
 
 
-func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
-	var def: Array = PROPS[type]
+func _spawn_prop(type: String, variant: int, pos: Vector2) -> Node2D:
+	var def: Array
+	if PROPS.has(type):
+		def = PROPS[type]
+	elif MapData.FLORA.has(type):
+		var f: Array = MapData.FLORA[type]
+		var col = f[3]
+		var occ = null
+		if col is float:
+			occ = Vector2(col * 1.2, col * 0.6)
+		elif col is Vector2:
+			occ = (col as Vector2) * 0.9
+		def = [load("res://art/flora_%s.png" % type), 3, f[2], col, occ]
+	else:
+		return null
 	var tex: Texture2D = def[0]
 	var hframes: int = def[1]
 	var pad: int = def[2]
@@ -189,18 +276,27 @@ func _spawn_prop(type: String, variant: int, pos: Vector2) -> void:
 	var fh := tex.get_height()
 	spr.offset = Vector2(roundf(-fw / 2.0), -fh + pad)
 	holder.add_child(spr)
+	if MapData.FLORA.has(type):
+		if not glow_tex.has(type):
+			var gp := "res://art/flora_%s_glow.png" % type
+			glow_tex[type] = load(gp) if ResourceLoader.exists(gp) else null
+		if glow_tex[type] != null:
+			var g := Sprite2D.new()
+			g.texture = glow_tex[type]
+			g.hframes = hframes
+			g.frame = spr.frame
+			g.centered = false
+			g.offset = spr.offset
+			g.material = glow_mat
+			holder.add_child(g)
 	if def[4] != null:
 		var osz: Vector2 = def[4]
 		holder.add_child(_occluder(osz, Vector2(0, -osz.y / 2.0 + 2.0)))
 	world.add_child(holder)
+	return holder
 
 
 func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
-	var spr := Sprite2D.new()
-	spr.texture = LAMP_TEX
-	spr.position = pos
-	spr.light_mask = MASK_SOLID | MASK_SHIP
-	parent.add_child(spr)
 	var light := PointLight2D.new()
 	light.texture = RADIAL
 	light.texture_scale = 0.85
@@ -217,13 +313,117 @@ func _spawn_lamp(parent: Node2D, pos: Vector2, flicker: bool) -> void:
 	lamps.append(light)
 
 
+func _on_died(reason: String) -> void:
+	Game.delete_save()   # tot ist tot
+	player.set_lamp(false)
+	hud.show_death(reason)
+	if freeze_time:   # screenshot mode: no restart
+		return
+	await get_tree().create_timer(6.0).timeout
+	Game.reset_run()
+	Game.crew = []
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+# ------------------------------------------------------------------ saving
+var save_t := 60.0
+
+
+func world_state() -> Dictionary:
+	var done := []
+	for sp in actions.spots:
+		if sp["kind"] == "search" and sp.get("done", false):
+			done.append("%s@%d,%d" % [sp["label"], int(sp["pos"].x), int(sp["pos"].y)])
+	return {"px": player.global_position.x, "py": player.global_position.y,
+		"barricades": actions.barricades.keys(), "done": done}
+
+
+func _restore_world(w: Dictionary) -> void:
+	if w.is_empty():
+		return
+	player.global_position = Vector2(float(w.get("px", MapData.SPAWN.x)), float(w.get("py", MapData.SPAWN.y)))
+	var keep_scrap := Game.scrap
+	var hp := Game.barricade_hp.duplicate()
+	for sp in actions.spots:
+		if sp["kind"] == "barricade" and sp["id"] in w.get("barricades", []):
+			Game.scrap = 99
+			actions.build_barricade(sp)
+		elif sp["kind"] == "search" and ("%s@%d,%d" % [sp["label"], int(sp["pos"].x), int(sp["pos"].y)]) in w.get("done", []):
+			sp["done"] = true
+	Game.scrap = keep_scrap
+	Game.barricade_hp = hp
+	Game.scrap_changed.emit(Game.scrap)
+	Game.health_changed.emit(Game.health)
+	Game.say("Weiter geht's. Tag %d. Das Wrack hat auf dich gewartet." % Game.day)
+
+
+func save_now() -> void:
+	if not freeze_time and not Game.dead:
+		Game.save_run(world_state())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		save_now()
+
+
+# ------------------------------------------------------------------ aliens
+## Dusk: one Dornläufer, night: two, day: they leave.
+func _alien_director(delta: float) -> void:
+	var t := Game.time_of_day
+	var want := 0
+	if t >= 0.42 and t < 0.55:
+		want = 1
+	elif t >= 0.55 and t < 0.92:
+		want = 2
+	var list := get_tree().get_nodes_in_group("aliens")
+	var active := list.filter(func(a: Node) -> bool: return a.state != "leave")
+	if active.size() > want:
+		for i in active.size() - want:
+			active[i].leave()
+		return
+	alien_spawn_cd -= delta
+	if active.size() < want and alien_spawn_cd <= 0.0 and not Game.dead:
+		alien_spawn_cd = randf_range(20.0, 40.0)
+		var p := Vector2.ZERO
+		for i in 20:
+			var side := randi() % 4
+			p = [Vector2(30, randf_range(100, 1180)), Vector2(2018, randf_range(100, 1180)),
+				Vector2(randf_range(100, 1950), 30), Vector2(randf_range(100, 1950), 1250)][side]
+			if p.distance_to(player.global_position) > 420.0:
+				break
+		spawn_alien(p)
+		if active.is_empty():
+			Game.say("Irgendwo im Dickicht knackt es. Nicht der Wind.")
+
+
+func spawn_alien(p: Vector2) -> Node:
+	var a := AlienScript.new()
+	a.main = self
+	a.player = player
+	a.actions = actions
+	a.position = p
+	world.add_child(a)
+	return a
+
+
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_update_cycle(delta)
+	var target := 0.0 if inside_hull(player.global_position) else 1.0
+	roof_alpha = move_toward(roof_alpha, target, delta * 3.0)
+	roof.modulate.a = roof_alpha
 	for l in lamps:
 		if l.get_meta("flicker"):
 			var b: float = l.get_meta("base")
 			l.energy = b * (0.15 if randf() < 0.06 else randf_range(0.8, 1.0))
+	if not freeze_time:
+		save_t -= delta
+		if save_t <= 0.0:
+			save_t = 60.0
+			save_now()
+		_alien_director(delta)
+		Game.tick_survival(delta, inside_hull(player.global_position))
 	area_timer -= delta
 	if area_timer <= 0.0:
 		area_timer = 0.25
@@ -240,12 +440,30 @@ func _update_cycle(delta: float) -> void:
 	ambient.color = ambient_for(t)
 	var darkness := 1.0 - clampf((ambient.color.v - 0.04) / 0.7, 0.0, 1.0)
 	player.set_darkness(darkness)
+	glow_t += delta
+	var night_glow := clampf((darkness - 0.45) / 0.45, 0.0, 1.0)
+	glow_mat.set_shader_parameter("strength", night_glow * (0.85 + 0.15 * sin(glow_t * 1.3)))
 	var night := t >= 0.5 and t < 0.92
 	if night and not was_night:
 		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
 	elif was_night and not night:
 		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
+		save_now()
 	was_night = night
+
+
+static func hull_profile(x: float) -> float:
+	if x >= 846.0 and x < 900.0:
+		return 76.0 * pow(sin((x - 846.0) / 54.0 * PI / 2.0), 0.6)
+	if x >= 900.0 and x < 1080.0:
+		return 76.0
+	if x >= 1080.0 and x <= 1210.0:
+		return 76.0 * pow(maxf(cos((x - 1080.0) / 130.0 * PI / 2.0), 0.0), 0.7)
+	return 0.0
+
+
+static func inside_hull(p: Vector2) -> bool:
+	return absf(p.y - 640.0) <= hull_profile(p.x) - 2.0
 
 
 func ambient_for(t: float) -> Color:
@@ -287,7 +505,7 @@ func _check_areas() -> void:
 				seen_areas[area_name] = true
 				Game.say(AREA_LINES.get(area_name, area_name))
 	if was_inside and not inside and not seen_areas.has("draussen"):
-		if not MapData.SHIP_RECT.has_point(p):
+		if not inside_hull(p):
 			seen_areas["draussen"] = true
 			Game.say("Draußen. Die Luft ist atembar. Die Geräusche nicht.")
 	was_inside = inside
@@ -301,20 +519,139 @@ func _run_shots() -> void:
 		dir = "user://shots"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var shots := [
-		["1_tag_wrack", 0.20, false, MapData.SPAWN, Vector2.LEFT],
-		["2_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
-		["3_nacht_ohne_lampe", 0.70, false, Vector2(1000, 650), Vector2.DOWN],
-		["4_nacht_lampe_wrack", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
+		["1_tag_aussen", 0.20, false, Vector2(1150, 770), Vector2.LEFT],
+		["2_tag_innen", 0.20, false, Vector2(1000, 650), Vector2.DOWN],
+		["3_daemmerung_dschungel", 0.46, false, Vector2(975, 800), Vector2.DOWN],
+		["4_nacht_lampe_innen", 0.70, true, Vector2(1000, 650), Vector2.LEFT],
 		["5_nacht_lampe_dschungel", 0.70, true, Vector2(975, 800), Vector2.DOWN],
+		["6_aktion_kiste", 0.20, false, Vector2(946, 628), Vector2.UP, "progress"],
+		["7_luke_barrikadiert", 0.20, false, Vector2(992, 680), Vector2.DOWN, "hatch"],
+		["8_daemmerung_versteckt_dickicht", 0.45, false, Vector2(0, 0), Vector2.DOWN, "hide"],
+		["9_riss_barrikadiert_nacht", 0.70, true, Vector2(980, 600), Vector2.UP, "breach"],
+		["10_tag_im_baum", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "tree"],
+		["11_daemmerung_unter_laub", 0.45, false, Vector2(975, 800), Vector2.DOWN, "leaves"],
+		["12_abgerutscht", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "slip"],
+		["16_inventar", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "inv"],
+		["17_nacht_alien_jagt", 0.70, true, Vector2(975, 800), Vector2.DOWN, "alien_hunt"],
+		["18_alien_belagert_luke", 0.70, true, Vector2(992, 662), Vector2.DOWN, "alien_siege"],
+		["19_daemmerung_alien_sucht", 0.45, false, Vector2(990, 760), Vector2.DOWN, "alien_search"],
+		["20_crew_gespraech_sicher", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_talk"],
+		["21_crew_beziehungen", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_tab"],
+		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
+		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
+		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
+		["15_nacht_neon_lampe", 0.70, true, Vector2(975, 800), Vector2.DOWN, ""],
+		["13_tot", 0.20, false, Vector2(1150, 770), Vector2.DOWN, "dead"],
 	]
 	for s in shots:
+		var extra: String = s[5] if s.size() > 5 else ""
+		if actions.hidden_in.size() > 0:
+			actions.unhide()
 		Game.time_of_day = s[1]
 		player.global_position = s[3]
 		player.snap_facing(s[4])
 		player.set_lamp(s[2])
+		charscreen.visible = false
+		for a in get_tree().get_nodes_in_group("aliens"):
+			a.queue_free()
+		match extra:
+			"crew_tab":
+				charscreen.visible = true
+				charscreen.show_tab(1)
+			"crew_talk":
+				Game.add_scrap(8)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and not actions.barricades.has(sp["id"]):
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+				social.start_conversation("calm")
+				await get_tree().create_timer(0.3).timeout
+			"alien_hunt":
+				Game.health = 100
+				Game.bleeding = false
+				Game.injuries = []
+				Game.health_changed.emit(100)
+				var a := spawn_alien(s[3] + Vector2(62, 34))
+				a.bite_cd = 99.0
+				a.last_seen = s[3]
+				a._go("hunt", s[3])
+			"alien_siege":
+				Game.add_scrap(5)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and sp["id"] == "hatch" and not actions.barricades.has("hatch"):
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+				var a := spawn_alien(Vector2(992, 742))
+				a._start_siege("hatch")
+			"alien_search":
+				var best: Dictionary = {}
+				for sp in actions.spots:
+					if sp["label"] == "Dickicht" and (best.is_empty() or (sp["pos"] as Vector2).distance_to(s[3]) < (best["pos"] as Vector2).distance_to(s[3])):
+						best = sp
+				actions.hide_at(best)
+				var a := spawn_alien((best["pos"] as Vector2) + Vector2(80, 40))
+				a._go("investigate", (best["pos"] as Vector2) + Vector2(40, 36))
+				a.search_t = 30.0
+			"inv":
+				Game.give("medikit")
+				Game.give("kabel", 2)
+				Game.add_scrap(4)
+				player.global_position = s[3] + Vector2(0, 20)
+				charscreen.visible = true
+				charscreen.select_for_shot("verband")
+			"progress":
+				actions._start(actions.spot_by_label("Kiste"), 99.0)
+				actions.busy_t = 60.0
+			"hatch", "breach":
+				actions._end_busy()
+				Game.add_scrap(5)
+				for sp in actions.spots:
+					if sp["kind"] == "barricade" and sp["id"] == extra:
+						actions.build_barricade(sp)
+				player.global_position = s[3]
+			"tree", "slip":
+				var tb: Dictionary = {}
+				for sp in actions.spots:
+					if sp["kind"] == "climb" and (tb.is_empty() or (sp["pos"] as Vector2).distance_to(s[3]) < (tb["pos"] as Vector2).distance_to(s[3])):
+						tb = sp
+				if extra == "tree":
+					actions.hide_at(tb)
+				else:
+					player.global_position = tb["pos"]
+					Game.hurt(31, "", "Rechtes Bein", "Schnitt")
+					Game.add_injury("Linker Arm", "Prellung")
+					Game.say("Abgerutscht. Rechtes Bein: Schnitt. -31 Gesundheit. Du blutest.")
+			"leaves":
+				actions.hide_at({"kind": "leaves", "label": "Laub", "pos": s[3], "mode": "leaves"})
+			"fell", "felled":
+				Game.health = 100
+				Game.bleeding = false
+				Game.health_changed.emit(100)
+				Game.tools = ["Messer", "Notaxt", "Plasmaschneider"]
+				Game.tools_changed.emit()
+				var fb: Dictionary = {}
+				for sp in actions.spots:
+					if sp["kind"] == "fell" and (sp["species"] == "palm") and (fb.is_empty() or (sp["pos"] as Vector2).distance_to(Vector2(1150, 770)) < (fb["pos"] as Vector2).distance_to(Vector2(1150, 770))):
+						fb = sp
+				player.global_position = fb["pos"]
+				if extra == "fell":
+					actions._start(fb, 99.0)
+					actions.busy_t = 50.0
+				else:
+					actions.fell(fb, true)
+					await get_tree().create_timer(1.6).timeout
+			"dead":
+				Game.hurt(999, "Von der Palme gestürzt.")
+			"hide":
+				var best: Dictionary = {}
+				for sp in actions.spots:
+					if sp["label"] == "Dickicht" and (best.is_empty() or (sp["pos"] as Vector2).distance_to(Vector2(990, 760)) < (best["pos"] as Vector2).distance_to(Vector2(990, 760))):
+						best = sp
+				actions.hide_at(best)
 		for i in 3:
 			await get_tree().process_frame
 		player.camera.reset_smoothing()
+		roof_alpha = 0.0 if inside_hull(player.global_position) else 1.0
 		for i in 20:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()

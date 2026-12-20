@@ -5,14 +5,19 @@ const SPEED := 74.0
 const SHEET := preload("res://art/player.png")
 const CONE := preload("res://art/light_cone.png")
 const RADIAL := preload("res://art/light_radial.png")
+const LEAVES := preload("res://art/leaf_pile.png")
 const DIRS := ["down", "up", "side"]
+const FRAME := 128
 
 var facing := Vector2.DOWN
 var lamp_on := false
+var hide_mode := ""
 var sprite: AnimatedSprite2D
 var lamp: PointLight2D
 var glow: PointLight2D
 var camera: Camera2D
+var is_hidden := false
+var leaf_pile: Sprite2D
 
 
 func _ready() -> void:
@@ -37,7 +42,9 @@ func _ready() -> void:
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = frames
 	sprite.centered = false
-	sprite.offset = Vector2(-16, -30)
+	sprite.offset = Vector2(-64, -120)   # 128px HD frames, feet at y=120
+	sprite.scale = Vector2(0.25, 0.25)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.light_mask = 2 | 4
 	add_child(sprite)
 	sprite.play("idle_down")
@@ -85,7 +92,7 @@ func set_camera_limits(size: Vector2) -> void:
 func _frame(row: int, col: int) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = SHEET
-	t.region = Rect2(col * 32, row * 32, 32, 32)
+	t.region = Rect2(col * FRAME, row * FRAME, FRAME, FRAME)
 	return t
 
 
@@ -93,6 +100,8 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if Game.stick_vector.length() > 0.15:
 		input = Game.stick_vector.limit_length(1.0)
+	if is_hidden or Game.dead:
+		input = Vector2.ZERO
 	velocity = input * SPEED
 	move_and_slide()
 
@@ -122,7 +131,40 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_lamp() -> void:
+	if is_hidden:
+		Game.say("Lampe im Versteck? Mutig. Und dumm.")
+		return
 	set_lamp(not lamp_on)
+
+
+## mode: "full" (locker, invisible), "plants" (crouched, barely visible),
+## "leaves" (under a leaf pile), "tree" (up in the canopy).
+func set_hidden(on: bool, mode: String, at: Vector2) -> void:
+	is_hidden = on
+	hide_mode = mode if on else ""
+	if leaf_pile == null:
+		leaf_pile = Sprite2D.new()
+		leaf_pile.texture = LEAVES
+		leaf_pile.offset = Vector2(0, -8)
+		leaf_pile.light_mask = 2
+		add_child(leaf_pile)
+	leaf_pile.visible = on and mode == "leaves"
+	sprite.offset = Vector2(-64, -120)
+	if on:
+		global_position = at
+		glow.energy = 0.0
+		match mode:
+			"full", "leaves":
+				sprite.modulate = Color(0, 0, 0, 0)
+			"tree":
+				sprite.offset = Vector2(-64, -190)
+				sprite.modulate = Color(0.55, 0.6, 0.5, 0.8)
+			_:
+				sprite.modulate = Color(0.45, 0.5, 0.42, 0.45)
+	else:
+		sprite.modulate = Color.WHITE
+		if at != Vector2.ZERO:
+			global_position = at
 
 
 func set_lamp(on: bool) -> void:
@@ -133,7 +175,7 @@ func set_lamp(on: bool) -> void:
 
 ## 0 = day, 1 = full night. Personal glow only matters in the dark.
 func set_darkness(d: float) -> void:
-	glow.energy = lerpf(0.0, 0.55, d)
+	glow.energy = 0.0 if is_hidden else lerpf(0.0, 0.55, d)
 
 
 func snap_facing(dir: Vector2) -> void:
