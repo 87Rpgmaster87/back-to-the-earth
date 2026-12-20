@@ -48,6 +48,8 @@ new GLTFLoader().load('alien.glb',g=>{
 });
 const q=new THREE.Quaternion(),v=new THREE.Vector3(),ax=new THREE.Vector3();
 window.G={amp:1,stride:1,lift:1};
+const G0={amp:1,stride:1,lift:1,wave:1,headPitch:0,headYaw:0,tail:0,front:0,frontAlt:0,bodyPitch:0,dy:0,dz:0,roll:0,curl:0,mand:0};
+const X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1);
 function pose(ph){ // ph 0..1 walk cycle
   const legQ=LEGS.map(L=>{
     const p=(ph+0.5*GROUPOF(L))%1;
@@ -55,11 +57,16 @@ function pose(ph){ // ph 0..1 walk cycle
     if(p<0.5){const t=p/0.5; yaw=0.62*G.stride*(0.5-t); lift=0;}           // stance: sweep back
     else {const t=(p-0.5)/0.5; yaw=0.62*G.stride*(t-0.5); lift=0.32*G.lift*Math.sin(Math.PI*t);} // swing: forward + up
     const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), yaw*L.s);   // forward swing
-    const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), lift*L.s);  // raise outward leg
-    return qz.multiply(qy);
+    const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), (lift+G.curl)*L.s);  // raise outward leg / curl
+    let qq=qz.multiply(qy);
+    if(L.k===0 && (G.front||G.frontAlt)){ // front legs: raise + claw
+      const a=-(G.front+G.frontAlt*(L.s>0?1:-1));
+      qq=new THREE.Quaternion().setFromAxisAngle(X,a).multiply(qq);
+    }
+    return qq;
   });
   const bob=0.010*Math.cos(ph*4*Math.PI), roll=0.025*Math.sin(ph*2*Math.PI);
-  const th=ph*2*Math.PI, K=2*Math.PI/1.15;
+  const th=ph*2*Math.PI*G.wave, K=2*Math.PI/1.15;
   const amp=(z)=> z>0.25 ? 0.035+0.06*sm(0.25,0.5,z) : (z<-0.2 ? 0.05+0.16*sm(-0.2,-0.55,z) : 0.05);
   const rollQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),roll);
   const yQ=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0);
@@ -82,12 +89,26 @@ function pose(ph){ // ph 0..1 walk cycle
       v.z-=zref; v.applyQuaternion(yQ); v.z+=zref; v.x+=dx*(1-0.7*wi);
       const bw=sm(0.05,0.2,v.y);
       if(bw>0){ const vv=v.clone().applyQuaternion(rollQ); v.lerp(vv,bw); v.y+=bob*bw; }
+      // head: pitch (+ = down) / yaw around the neck
+      const hw=sm(0.24,0.36,v.z)*(1-wi);
+      if(hw>0 && (G.headPitch||G.headYaw)){
+        const hq=new THREE.Quaternion().setFromAxisAngle(Y,G.headYaw*hw).multiply(new THREE.Quaternion().setFromAxisAngle(X,G.headPitch*hw));
+        v.sub(NECK).applyQuaternion(hq).add(NECK);
+      }
+      // tail strike: rotate forward over the body
+      const tw=sm(-0.26,-0.5,v.z);
+      if(G.tail && tw>0){ const tq=new THREE.Quaternion().setFromAxisAngle(X,G.tail*Math.min(tw,1.2)); v.sub(TAILP).applyQuaternion(tq).add(TAILP); }
+      // whole body: pitch (rear up), roll (death), offset (lunge / crouch)
+      if(G.bodyPitch){ const bq=new THREE.Quaternion().setFromAxisAngle(X,G.bodyPitch); v.sub(HIPB).applyQuaternion(bq).add(HIPB); }
+      if(G.roll){ const rq=new THREE.Quaternion().setFromAxisAngle(Z,G.roll); v.applyQuaternion(rq); }
+      v.y+=G.dy*sm(0.02,0.15,v.y)+(G.roll?0:0); v.z+=G.dz;
       pos.setXYZ(i,v.x-t.x,v.y-t.y,v.z-t.z);
     }
     pos.needsUpdate=true;
   }
 }
-window.shot=(ph,yaw,elev,g)=>{ if(g) Object.assign(G,g);
+const NECK=new THREE.Vector3(0,0.24,0.28),TAILP=new THREE.Vector3(0,0.3,-0.3),HIPB=new THREE.Vector3(0,0,-0.25);
+window.shot=(ph,yaw,elev,g)=>{ for(const k in G0) G[k]=G0[k]; if(g) Object.assign(G,g);
   pose(ph);
   pivot.rotation.y=THREE.MathUtils.degToRad(yaw);
   const e=THREE.MathUtils.degToRad(elev);

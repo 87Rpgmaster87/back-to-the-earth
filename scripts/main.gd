@@ -540,6 +540,8 @@ func _run_shots() -> void:
 		["19_daemmerung_alien_sucht", 0.45, false, Vector2(990, 760), Vector2.DOWN, "alien_search"],
 		["20_crew_gespraech_sicher", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_talk"],
 		["21_crew_beziehungen", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_tab"],
+		["23_daemmerung_alien_angriff", 0.45, false, Vector2(975, 800), Vector2.LEFT, "alien_attack"],
+		["24_tag_alien_lauert", 0.30, false, Vector2(975, 800), Vector2.RIGHT, "alien_idle"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
@@ -578,6 +580,20 @@ func _run_shots() -> void:
 				a.bite_cd = 99.0
 				a.last_seen = s[3]
 				a._go("hunt", s[3])
+			"alien_attack":
+				var a := spawn_alien(s[3] + Vector2(-46, 4))
+				a.bite_cd = 99.0
+				a.state = "hunt"
+				a.facing = "right"
+				a.play_once("attack", 99.0)
+			"alien_idle":
+				var a := spawn_alien(s[3] + Vector2(56, -6))
+				a.bite_cd = 99.0
+				a.think_t = 99.0
+				a.waypoints = []
+				a.state = "roam"
+				a.facing = "left"
+				a.hold_t = 99.0
 			"alien_siege":
 				Game.add_scrap(5)
 				for sp in actions.spots:
