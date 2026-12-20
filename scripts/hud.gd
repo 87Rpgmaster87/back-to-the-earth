@@ -25,6 +25,14 @@ var tools_label: Label
 var btn_bag: Button
 var surv_label: Label
 signal inventory_pressed
+var camera: Camera2D
+var touches := {}
+var touch_moved := {}
+var pinching := false
+var pinch_d0 := 0.0
+var pinch_z0 := 2.0
+var btn_fast: Button
+var rotate_hint: ColorRect
 var btn_fell: TextureButton
 var fell_label: Label
 var death_panel: ColorRect
@@ -78,16 +86,16 @@ func _ready() -> void:
 	btn_full.pressed.connect(_toggle_fullscreen)
 	root.add_child(btn_full)
 
-	clock_label = _label(10, TEXT_COL)
-	lamp_label = _label(9, WARN_COL)
+	clock_label = _label(12, TEXT_COL)
+	lamp_label = _label(11, WARN_COL)
 	lamp_label.text = ""
-	msg_label = _label(10, TEXT_COL)
+	msg_label = _label(12, TEXT_COL)
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.modulate.a = 0.0
-	prompt_label = _label(9, TEXT_COL)
+	prompt_label = _label(11, TEXT_COL)
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	scrap_label = _label(9, TEXT_COL)
+	scrap_label = _label(11, TEXT_COL)
 	scrap_label.text = "Schrott: 0"
 	bar_bg = ColorRect.new()
 	bar_bg.color = Color(0.08, 0.07, 0.06, 0.8)
@@ -112,16 +120,16 @@ func _ready() -> void:
 	root.add_child(hurt_vignette)
 	root.move_child(hurt_vignette, 0)
 	last_hp = Game.health
-	health_label = _label(9, TEXT_COL)
-	tools_label = _label(9, TEXT_COL)
+	health_label = _label(11, TEXT_COL)
+	tools_label = _label(11, TEXT_COL)
 	tools_label.modulate.a = 0.8
 	_on_tools()
 	Game.tools_changed.connect(_on_tools)
-	fell_label = _label(9, TEXT_COL)
+	fell_label = _label(11, TEXT_COL)
 	btn_bag = Button.new()
 	btn_bag.text = "Rucksack"
 	btn_bag.focus_mode = Control.FOCUS_NONE
-	btn_bag.add_theme_font_size_override("font_size", 9)
+	btn_bag.add_theme_font_size_override("font_size", 11)
 	btn_bag.add_theme_color_override("font_color", TEXT_COL)
 	var bs := StyleBoxFlat.new()
 	bs.bg_color = Color(0.09, 0.08, 0.07, 0.8)
@@ -132,10 +140,20 @@ func _ready() -> void:
 		btn_bag.add_theme_stylebox_override(st, bs)
 	btn_bag.pressed.connect(func() -> void: inventory_pressed.emit())
 	root.add_child(btn_bag)
+	btn_fast = Button.new()
+	btn_fast.focus_mode = Control.FOCUS_NONE
+	btn_fast.add_theme_font_size_override("font_size", 11)
+	btn_fast.add_theme_color_override("font_color", TEXT_COL)
+	for st in ["normal", "hover", "pressed"]:
+		btn_fast.add_theme_stylebox_override(st, bs)
+	btn_fast.pressed.connect(func() -> void: Game.set_fast(not Game.fast))
+	root.add_child(btn_fast)
+	_on_fast(Game.fast)
+	Game.fast_changed.connect(_on_fast)
 	fell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_on_health(Game.health)
 	Game.health_changed.connect(_on_health)
-	surv_label = _label(9, TEXT_COL)
+	surv_label = _label(11, TEXT_COL)
 	_on_stats()
 	Game.stats_changed.connect(_on_stats)
 	death_panel = ColorRect.new()
@@ -149,6 +167,15 @@ func _ready() -> void:
 	death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	death_label.visible = false
 
+	rotate_hint = ColorRect.new()
+	rotate_hint.color = Color(0.05, 0.045, 0.04, 0.97)
+	root.add_child(rotate_hint)
+	var rl := _label(16, TEXT_COL)
+	rl.text = "Bitte das Handy quer drehen."
+	rl.reparent(rotate_hint)
+	rl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	Game.message.connect(show_message)
 	Game.lamp_changed.connect(_on_lamp)
 	get_viewport().size_changed.connect(_layout)
@@ -193,32 +220,38 @@ func _layout() -> void:
 	btn_cycle.position = Vector2(vp.x - 60, vp.y - 136)
 	btn_full.position = Vector2(vp.x - 64, 8)
 	btn_action.position = Vector2(vp.x - 136, vp.y - 66)
-	prompt_label.position = Vector2(vp.x - 330, vp.y - 84)
-	prompt_label.size = Vector2(240, 14)
+	prompt_label.position = Vector2(vp.x - 334, vp.y - 88)
+	prompt_label.size = Vector2(240, 16)
 	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
-	scrap_label.position = Vector2(10, 36)
-	health_label.position = Vector2(10, 50)
+	scrap_label.position = Vector2(10, 42)
+	health_label.position = Vector2(10, 59)
 	if hurt_vignette:
 		hurt_vignette.position = Vector2.ZERO
 		hurt_vignette.size = vp
-	tools_label.position = Vector2(10, 64)
+	tools_label.position = Vector2(10, 76)
 	if surv_label:
-		surv_label.position = Vector2(10, 78)
+		surv_label.position = Vector2(10, 93)
+	if btn_fast:
+		btn_fast.position = Vector2(vp.x - 150, 8)
+		btn_fast.size = Vector2(80, 22)
+	if rotate_hint:
+		rotate_hint.size = vp
+		rotate_hint.visible = vp.y > vp.x
 	if btn_bag:
-		btn_bag.position = Vector2(10, 96)
-		btn_bag.size = Vector2(64, 18)
+		btn_bag.position = Vector2(10, 114)
+		btn_bag.size = Vector2(76, 22)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
-	fell_label.size = Vector2(240, 14)
+	fell_label.size = Vector2(240, 16)
 	if death_panel:
 		death_panel.position = Vector2.ZERO
 		death_panel.size = vp
 		death_label.position = Vector2(vp.x * 0.15, vp.y * 0.3)
 		death_label.size = Vector2(vp.x * 0.7, vp.y * 0.4)
 	clock_label.position = Vector2(10, 8)
-	lamp_label.position = Vector2(10, 22)
-	msg_label.position = Vector2(vp.x * 0.2, vp.y - 54)
-	msg_label.size = Vector2(vp.x * 0.6, 40)
+	lamp_label.position = Vector2(10, 25)
+	msg_label.position = Vector2(vp.x * 0.15, vp.y - 60)
+	msg_label.size = Vector2(vp.x * 0.7, 46)
 
 
 func _place_stick(center: Vector2, knob_off: Vector2) -> void:
@@ -230,8 +263,66 @@ func _process(_delta: float) -> void:
 	clock_label.text = Game.clock_text()
 
 
+func _on_fast(on: bool) -> void:
+	btn_fast.text = "»» x4 läuft" if on else "» Zeitraffer"
+	btn_fast.add_theme_color_override("font_color", WARN_COL if on else TEXT_COL)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and camera:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_set_zoom(camera.zoom.x * 1.1)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_set_zoom(camera.zoom.x / 1.1)
+
+
+func _set_zoom(z: float) -> void:
+	z = clampf(z, 1.4, 3.2)
+	camera.zoom = Vector2(z, z)
+	Game.zoom = z
+
+
+## Two-finger pinch zooms. Only counts once both fingers move apart/together,
+## so holding the stick while tapping a button never zooms.
+func _pinch(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			touches[t.index] = t.position
+			touch_moved[t.index] = false
+			if touches.size() == 2:
+				var ps := touches.values()
+				pinch_d0 = (ps[0] as Vector2).distance_to(ps[1])
+				pinch_z0 = camera.zoom.x if camera else 2.0
+		else:
+			touches.erase(t.index)
+			touch_moved.erase(t.index)
+			if touches.size() < 2:
+				pinching = false
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if touches.has(d.index):
+			touches[d.index] = d.position
+			if d.relative.length() > 0.5:
+				touch_moved[d.index] = true
+		if touches.size() == 2 and camera:
+			var ps := touches.values()
+			var dist := (ps[0] as Vector2).distance_to(ps[1])
+			var both := not touch_moved.values().has(false)
+			if not pinching and both and absf(dist - pinch_d0) > 18.0:
+				pinching = true
+				if touches.has(stick_index):
+					_release_stick()
+			if pinching and pinch_d0 > 1.0:
+				_set_zoom(pinch_z0 * dist / pinch_d0)
+
+
 func _input(event: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
+	_pinch(event)
+	if pinching:
+		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed and stick_index == -1 and t.position.x < vp.x * 0.45:

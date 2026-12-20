@@ -48,6 +48,10 @@ var crew: Array = []
 ## relationships between crew (key "a|b", a<b roster idx) -100..100
 var rel := {}
 signal crew_changed
+signal fast_changed(on: bool)
+## time-lapse (like the old building games): whole world x4
+var fast := false
+var zoom := 2.0
 const SAVE_PATH := "user://run.json"
 ## set by load_run(): world bits Main must restore (barricades, searched spots, position)
 var resumed := false
@@ -98,6 +102,7 @@ func add_scrap(n: int) -> void:
 func hurt(n: int, reason: String, part := "", kind := "") -> void:
 	if dead:
 		return
+	set_fast(false, "Zeitraffer aus.")
 	health = maxi(health - n, 0)
 	if part != "":
 		add_injury(part, kind)
@@ -112,6 +117,7 @@ func hurt(n: int, reason: String, part := "", kind := "") -> void:
 
 
 func reset_run() -> void:
+	set_fast(false)
 	scrap = 0
 	inv = {"messer": 1, "taschenlampe": 1, "verband": 1, "notration": 1, "wasserflasche": 1}
 	injuries = []
@@ -266,11 +272,11 @@ func use_item(key: String) -> String:
 
 
 ## Called by Main every frame (not in screenshot mode). Day = 240 s.
-func tick_survival(delta: float, inside: bool) -> void:
+func tick_survival(delta: float, inside: bool, day_len := 600.0) -> void:
 	if dead:
 		return
-	hunger = maxf(hunger - delta * 100.0 / 380.0, 0.0)
-	thirst = maxf(thirst - delta * 100.0 / 250.0, 0.0)
+	hunger = maxf(hunger - delta * 100.0 / (day_len * 1.6), 0.0)
+	thirst = maxf(thirst - delta * 100.0 / (day_len * 1.05), 0.0)
 	if inside:
 		oxygen = minf(oxygen + delta * 6.0, 100.0)   # the scrubber still works. Mostly.
 	else:
@@ -309,6 +315,16 @@ func _warn(key: String, cond: bool, text: String) -> void:
 # ------------------------------------------------------------------ saving (local only)
 func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
+
+
+func set_fast(on: bool, why := "") -> void:
+	if on == fast:
+		return
+	fast = on
+	Engine.time_scale = 4.0 if on else 1.0
+	fast_changed.emit(on)
+	if not on and why != "":
+		say(why)
 
 
 func save_day() -> int:

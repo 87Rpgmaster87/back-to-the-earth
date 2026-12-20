@@ -35,7 +35,7 @@ var PROPS := {
 var roof: Sprite2D
 var roof_alpha := 1.0
 
-const DAY_LENGTH := 240.0  # seconds for a full day in the prototype
+const DAY_LENGTH := 600.0  # seconds for a full day in the prototype
 ## [t, ambient colour]
 const AMBIENT_KEYS := [
 	[0.00, Color(0.80, 0.78, 0.71)],
@@ -143,6 +143,8 @@ func _ready() -> void:
 
 	hud = HudScript.new()
 	add_child(hud)
+	hud.camera = player.camera
+	player.camera.zoom = Vector2(Game.zoom, Game.zoom)
 	hud.lamp_pressed.connect(player.toggle_lamp)
 	hud.cycle_pressed.connect(skip_phase)
 	charscreen = CharScreenScript.new()
@@ -423,7 +425,7 @@ func _process(delta: float) -> void:
 			save_t = 60.0
 			save_now()
 		_alien_director(delta)
-		Game.tick_survival(delta, inside_hull(player.global_position))
+		Game.tick_survival(delta, inside_hull(player.global_position), DAY_LENGTH)
 	area_timer -= delta
 	if area_timer <= 0.0:
 		area_timer = 0.25
@@ -446,6 +448,7 @@ func _update_cycle(delta: float) -> void:
 	var night := t >= 0.5 and t < 0.92
 	if night and not was_night:
 		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
+		Game.set_fast(false)
 	elif was_night and not night:
 		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
 		save_now()
