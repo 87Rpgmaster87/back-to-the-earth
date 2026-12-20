@@ -40,7 +40,7 @@ var player: Node2D
 func _ready() -> void:
 	light_mask = 0
 	z_index = 1       # above undergrowth, so ferns never swallow it
-	position = Vector2(0, -1)
+	position = Vector2(0, 1)
 	glow = Node2D.new()
 	glow.light_mask = 0
 	var mat := CanvasItemMaterial.new()
@@ -225,7 +225,7 @@ func _draw_glow() -> void:
 func _comp(c: Color) -> Color:
 	for n in get_tree().get_nodes_in_group("canvas_modulate"):
 		var m: Color = n.color
-		return Color(c.r / maxf(m.r, 0.06), c.g / maxf(m.g, 0.06), c.b / maxf(m.b, 0.06), c.a)
+		return Color(c.r / maxf(m.r, 0.03), c.g / maxf(m.g, 0.03), c.b / maxf(m.b, 0.03), c.a)
 	return c
 
 
