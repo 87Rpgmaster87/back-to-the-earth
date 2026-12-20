@@ -17,7 +17,8 @@ const LOW := 30.0
 const CRIT := 12.0
 const HYST := 2.0
 const BAR_H := 13.0
-const BAR_W := 2.0
+const BAR_W := 1.6
+const MAX_A := 0.8         # slightly see-through
 const BASE_ZOOM := 2.0
 
 const BLUE := Color(0.32, 0.68, 1.0)
@@ -64,7 +65,7 @@ static func next_state(cur: int, o2: float, inside: bool) -> int:
 ## Jump straight to the target look (screenshots, loading a save).
 func snap() -> void:
 	state = next_state(state, Game.oxygen, Game.in_hull)
-	alpha = 0.0 if state == State.HIDDEN else 1.0
+	alpha = 0.0 if state == State.HIDDEN else MAX_A
 	shown = Game.oxygen / 100.0
 	_place()
 	queue_redraw()
@@ -74,7 +75,7 @@ func snap() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	state = next_state(state, Game.oxygen, Game.in_hull)
-	var target_a := 0.0 if state == State.HIDDEN else 1.0
+	var target_a := 0.0 if state == State.HIDDEN else MAX_A
 	if player and player.is_hidden and player.hide_mode != "tree":
 		target_a *= 0.35
 	alpha = move_toward(alpha, target_a, delta * (0.8 if target_a < alpha else 3.0))
@@ -116,7 +117,7 @@ func _place() -> void:
 
 
 func _fill_rect() -> Rect2:
-	var h := roundf(BAR_H * clampf(shown, 0.0, 1.0))
+	var h := BAR_H * clampf(shown, 0.0, 1.0)
 	return Rect2(0.0, BAR_H - h, BAR_W, h)
 
 
@@ -124,23 +125,24 @@ func _draw() -> void:
 	if alpha <= 0.01:
 		return
 	var a := alpha
-	draw_rect(Rect2(-1.0, -1.0, BAR_W + 2.0, BAR_H + 2.0), _comp(Color(FRAME, FRAME.a * a)))
-	draw_rect(Rect2(0.0, 0.0, BAR_W, BAR_H), _comp(Color(BLUE_DIM, 0.85 * a)))
+	# rounded dark capsule behind the tube
+	draw_line(Vector2(BAR_W * 0.5, -0.3), Vector2(BAR_W * 0.5, BAR_H + 0.3), Color(FRAME, 0.5 * a), BAR_W + 1.4, true)
+	draw_rect(Rect2(0.0, 0.0, BAR_W, BAR_H), _comp(Color(BLUE_DIM, 0.5 * a)))
 	var r := _fill_rect()
 	if r.size.y > 0.0:
 		draw_rect(r, _comp(Color(BLUE * (0.55 + 0.45 * flicker), a)))
 		# meniscus: bright 1px top edge
-		draw_rect(Rect2(r.position.x, r.position.y, BAR_W, 1.0), _comp(Color(0.8, 0.93, 1.0, a * flicker)))
+		draw_rect(Rect2(r.position.x, r.position.y, BAR_W, 0.6), _comp(Color(0.8, 0.93, 1.0, a * flicker)))
 	# tick marks at LOW / CRIT
 	for lvl: float in [LOW, CRIT]:
 		var y := BAR_H * (1.0 - lvl / 100.0)
-		draw_rect(Rect2(BAR_W, y, 1.0, 1.0), _comp(Color(0.75, 0.85, 1.0, 0.6 * a)))
+		draw_line(Vector2(BAR_W + 0.3, y), Vector2(BAR_W + 1.3, y), _comp(Color(0.75, 0.85, 1.0, 0.5 * a)), 0.5, true)
 	if state == State.REFILL:
 		var sy := BAR_H - fmod(t * 14.0, BAR_H)
 		if sy > r.position.y:
-			draw_rect(Rect2(0.0, sy, BAR_W, 1.0), _comp(Color(0.9, 0.97, 1.0, 0.8 * a)))
+			draw_rect(Rect2(0.0, sy, BAR_W, 0.6), _comp(Color(0.9, 0.97, 1.0, 0.7 * a)))
 	for d in drops:
-		draw_rect(Rect2(0.5, d, 1.0, 1.0), _comp(Color(0.6, 0.82, 1.0, 0.7 * a)))
+		draw_circle(Vector2(BAR_W * 0.5, d + 0.4), 0.4, _comp(Color(0.6, 0.82, 1.0, 0.7 * a)), true, -1.0, true)
 
 
 func _draw_glow() -> void:

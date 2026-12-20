@@ -11,9 +11,10 @@ extends Node2D
 
 const RX := 11.0
 const RY := 4.6
-const W := 2.0
+const W := 1.4             # smooth, thin line (antialiased, sub-pixel)
+const MAX_A := 0.8         # slightly see-through
 const SPAN := 70.0          # degrees per segment, 20° gaps (front/back gaps keep the feet clear)
-const STEPS := 14
+const STEPS := 36
 const LOW := 25.0
 const CRIT := 10.0
 # key, centre angle (deg; 0 = right, 90 = towards camera), colour
@@ -102,8 +103,8 @@ func _target_alpha() -> float:
 	for s in SEGS:
 		worst = minf(worst, value(s[0]))
 	if hot > 0.0 or worst < 0.5:
-		return 1.0
-	return 0.55      # calm: present but quiet
+		return MAX_A
+	return 0.45      # calm: present but quiet
 
 
 func _process(delta: float) -> void:
@@ -147,7 +148,7 @@ func _arc(c: CanvasItem, a0: float, a1: float, col: Color, width: float, grow :=
 	var n := maxi(2, int(STEPS * (a1 - a0) / SPAN) + 1)
 	for i in n + 1:
 		pts.append(pt(lerpf(a0, a1, float(i) / n), grow))
-	c.draw_polyline(pts, col, width)
+	c.draw_polyline(pts, col, width, true)
 
 
 ## Visible part of a segment: shrinks symmetrically toward its centre.
@@ -174,11 +175,11 @@ func _draw() -> void:
 	var disc := PackedVector2Array()
 	for i in 32:
 		disc.append(pt(i * 360.0 / 32.0, 2.0))
-	draw_colored_polygon(disc, Color(0, 0, 0, 0.28 * a))   # shadow: no compensation
+	draw_colored_polygon(disc, Color(0, 0, 0, 0.16 * a))   # soft shadow: no compensation
 	for s in SEGS:
 		var c: float = s[1]
-		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, Color(0.02, 0.03, 0.03, 0.85 * a), W + 2.0)
-		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, _comp(Color(Color(s[2]).darkened(0.72), 0.9 * a)), W)
+		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, Color(0.02, 0.03, 0.03, 0.55 * a), W + 1.6)
+		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, _comp(Color(Color(s[2]).darkened(0.6), 0.45 * a)), W)
 	for s in SEGS:
 		var k: String = s[0]
 		var r := _range(s)
@@ -193,7 +194,7 @@ func _draw() -> void:
 			_arc(self, r.x, r.y, col, W)
 	for sp in sparks:
 		var p := pt(float(sp["a0"]) + float(sp["d"]) * float(sp["t"]))
-		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), _comp(Color(Color(sp["col"]).lightened(0.4), a)))
+		draw_circle(p, 1.1, _comp(Color(Color(sp["col"]).lightened(0.4), a)), true, -1.0, true)
 
 
 ## Critical: broken dashes whose gaps jump around -> the value is "falling apart".

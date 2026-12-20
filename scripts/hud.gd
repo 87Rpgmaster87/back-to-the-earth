@@ -159,18 +159,7 @@ func _ready() -> void:
 	surv_label = _label(11, TEXT_COL)
 	surv_label.visible = false
 	health_label.visible = false
-	for d in BAR_DEFS:
-		var l := _label(9, TEXT_COL)
-		l.text = d[1]
-		var bg := ColorRect.new()
-		bg.color = Color(0, 0, 0, 0.55)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(bg)
-		var fill := ColorRect.new()
-		fill.color = d[2]
-		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg.add_child(fill)
-		bars[d[0]] = [l, bg, fill]
+	# stats live on the survivor now (ground ring + O2 gauge); only bleeding stays here
 	bleed_label = _label(9, Color("d0503e"))
 	bleed_label.text = "blutet"
 	_on_stats()
@@ -251,13 +240,13 @@ func _layout() -> void:
 			(b[1] as ColorRect).size = Vector2(72, 7)
 		by += 13.0
 	if bleed_label:
-		bleed_label.position = Vector2(124, 40)
-	scrap_label.position = Vector2(10, 42 + 13 * 5 + 2)
+		bleed_label.position = Vector2(10, 40)
+	scrap_label.position = Vector2(10, 54)
 	health_label.position = Vector2(10, 59)
 	if hurt_vignette:
 		hurt_vignette.position = Vector2.ZERO
 		hurt_vignette.size = vp
-	tools_label.position = Vector2(10, 42 + 13 * 5 + 18)
+	tools_label.position = Vector2(10, 70)
 	if surv_label:
 		surv_label.position = Vector2(10, 93)
 	if btn_fast:
@@ -267,7 +256,7 @@ func _layout() -> void:
 		rotate_hint.size = vp
 		rotate_hint.visible = vp.y > vp.x
 	if btn_bag:
-		btn_bag.position = Vector2(10, 42 + 13 * 5 + 38)
+		btn_bag.position = Vector2(10, 90)
 		btn_bag.size = Vector2(76, 22)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
@@ -392,6 +381,8 @@ func _on_stats() -> void:
 
 
 func _update_bars() -> void:
+	if bleed_label:
+		bleed_label.visible = Game.bleeding
 	if bars.is_empty():
 		return
 	var vals := {"health": Game.health, "hunger": Game.hunger, "thirst": Game.thirst, "oxygen": Game.oxygen, "moral": Game.moral}
