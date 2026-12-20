@@ -47,12 +47,13 @@ new GLTFLoader().load('alien.glb',g=>{
   window.ready=true;
 });
 const q=new THREE.Quaternion(),v=new THREE.Vector3(),ax=new THREE.Vector3();
+window.G={amp:1,stride:1,lift:1};
 function pose(ph){ // ph 0..1 walk cycle
   const legQ=LEGS.map(L=>{
     const p=(ph+0.5*GROUPOF(L))%1;
     let yaw,lift;
-    if(p<0.5){const t=p/0.5; yaw=0.62*(0.5-t); lift=0;}           // stance: sweep back
-    else {const t=(p-0.5)/0.5; yaw=0.62*(t-0.5); lift=0.32*Math.sin(Math.PI*t);} // swing: forward + up
+    if(p<0.5){const t=p/0.5; yaw=0.62*G.stride*(0.5-t); lift=0;}           // stance: sweep back
+    else {const t=(p-0.5)/0.5; yaw=0.62*G.stride*(t-0.5); lift=0.32*G.lift*Math.sin(Math.PI*t);} // swing: forward + up
     const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), yaw*L.s);   // forward swing
     const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), lift*L.s);  // raise outward leg
     return qz.multiply(qy);
@@ -75,7 +76,7 @@ function pose(ph){ // ph 0..1 walk cycle
         zref=v.z+(L.hip.z-v.z)*wi;
       }
       // lateral S-wave travelling along the spine (monitor-lizard gait)
-      const a=amp(zref), ph2=th+K*zref;
+      const a=amp(zref)*G.amp, ph2=th+K*zref;
       const dx=a*Math.sin(ph2), ang=Math.atan(a*K*Math.cos(ph2));
       yQ.setFromAxisAngle(Y,ang*(1-0.6*wi));
       v.z-=zref; v.applyQuaternion(yQ); v.z+=zref; v.x+=dx*(1-0.7*wi);
@@ -86,7 +87,7 @@ function pose(ph){ // ph 0..1 walk cycle
     pos.needsUpdate=true;
   }
 }
-window.shot=(ph,yaw,elev)=>{
+window.shot=(ph,yaw,elev,g)=>{ if(g) Object.assign(G,g);
   pose(ph);
   pivot.rotation.y=THREE.MathUtils.degToRad(yaw);
   const e=THREE.MathUtils.degToRad(elev);
