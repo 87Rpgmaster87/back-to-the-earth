@@ -96,12 +96,17 @@ func _label(size: int, col: Color) -> Label:
 func _layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var h := 118.0
-	box.position = Vector2(vp.x * 0.5 - 230, vp.y - h - 8)
-	box.size = Vector2(460, h)
-	portrait_l.size = Vector2(112, 112)
-	portrait_l.position = Vector2(box.position.x - 104, vp.y - 122)
-	portrait_r.size = Vector2(112, 112)
-	portrait_r.position = Vector2(box.position.x + box.size.x - 8, vp.y - 122)
+	# keep clear of the stick (left) and the action/lamp buttons (right column)
+	var left := 140.0
+	var right := vp.x - 150.0
+	var w := minf(right - left, 460.0)
+	box.position = Vector2(left + (right - left - w) * 0.5, vp.y - h - 8)
+	box.size = Vector2(w, h)
+	# portraits sit on top of the box corners, like busts leaning in
+	portrait_l.size = Vector2(76, 76)
+	portrait_l.position = Vector2(box.position.x - 6, box.position.y - 72)
+	portrait_r.size = Vector2(76, 76)
+	portrait_r.position = Vector2(box.position.x + box.size.x - 70, box.position.y - 72)
 	name_l.position = Vector2(12, 6)
 	name_r.position = Vector2(box.size.x - 212, 6)
 	name_r.size = Vector2(200, 16)
@@ -242,7 +247,8 @@ func _show_choices() -> void:
 		b.text = "› " + _fill(_choices[i]["text"])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 11)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_theme_color_override("font_color", TEXT_COL)
 		b.add_theme_color_override("font_hover_color", WARN_COL)
 		var sb := StyleBoxFlat.new()
