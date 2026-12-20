@@ -317,6 +317,7 @@ func _start_siege(id: String) -> void:
 		Game.barricade_hp[id] = ENTRANCES[id]["hp"]
 	Game.set_fast(false)
 	Game.say("Etwas kratzt an der %s." % ENTRANCES[id]["label"])
+	main.on_siege(ENTRANCES[id]["label"])
 
 
 func _siege(delta: float) -> void:

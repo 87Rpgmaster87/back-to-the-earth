@@ -5,6 +5,7 @@ extends Node
 
 const Crew := preload("res://scripts/crew.gd")
 const CrewmateScript := preload("res://scripts/crewmate.gd")
+const Story := preload("res://scripts/story.gd")
 const SPOTS := [Vector2(975, 632), Vector2(1045, 640), Vector2(1010, 676), Vector2(1145, 646), Vector2(890, 652)]
 
 const CALM := [
@@ -62,6 +63,8 @@ var convo_kind := ""
 var was_siege := false
 var talked := {}               # idx -> time of last chat
 var rng := RandomNumberGenerator.new()
+var dialog: Node
+var mood_check_t := 10.0
 
 
 func setup(m: Node, a: Node, world: Node2D) -> void:
@@ -157,6 +160,15 @@ func _process(delta: float) -> void:
 		return
 	if main.freeze_time:
 		return
+	mood_check_t -= delta
+	if mood_check_t <= 0.0:
+		mood_check_t = 10.0
+		for m in alive:
+			if int(m.data.get("moral", 65)) < 25 and main.inside_hull(main.player.global_position):
+				story("low_%d_%d" % [m.idx, Game.day], Story.low_moral(), pick_cast(-1, m.idx))
+				break
+	if dialog and dialog.is_busy():
+		return
 	talk_cd -= delta
 	robot_cd -= delta
 	if talk_cd <= 0.0 and alive.size() >= 2 and not siege:
@@ -215,7 +227,42 @@ func _conclude() -> void:
 
 
 ## Player talks to a crewmate (action button).
+## {"A": idx, "B": idx} from living crewmates (B optional), excluding `skip`.
+func pick_cast(skip := -1, first := -1) -> Dictionary:
+	var alive := living().filter(func(m: Node) -> bool: return m.idx != skip)
+	alive.shuffle()
+	var c := {}
+	if first >= 0:
+		c["A"] = first
+		alive = alive.filter(func(m: Node) -> bool: return m.idx != first)
+	for m in alive:
+		if not c.has("A"):
+			c["A"] = m.idx
+		elif not c.has("B"):
+			c["B"] = m.idx
+	if c.has("A") and not c.has("B"):
+		c["B"] = c["A"]
+	return c
+
+
+func story(id: String, sc: Dictionary, cast := {}) -> void:
+	if dialog == null:
+		return
+	if cast.is_empty():
+		cast = pick_cast()
+	if not cast.has("A"):
+		return
+	convo = []
+	dialog.play(id, sc, cast)
+
+
 func talk(mate: Node) -> void:
+	if dialog and not dialog.is_busy():
+		var lead0 := Game.leader()
+		var r0 := Game.get_rel(lead0["idx"], mate.idx) if not lead0.is_empty() else 0
+		mate.face(main.player.global_position)
+		dialog.play("chat", Story.chat(mate.idx, int(mate.data.get("moral", 65)), String(mate.data.get("injury", "")), r0, safety() >= 1.0), {"A": mate.idx, "B": mate.idx}, false)
+		return
 	var now := Time.get_ticks_msec() / 1000.0
 	mate.face(main.player.global_position)
 	var lead := Game.leader()

@@ -7,6 +7,8 @@ const HudScript := preload("res://scripts/hud.gd")
 const CharScreenScript := preload("res://scripts/charscreen.gd")
 const AlienScript := preload("res://scripts/alien.gd")
 const SocialScript := preload("res://scripts/social.gd")
+const DialogScript := preload("res://scripts/dialog.gd")
+const Story := preload("res://scripts/story.gd")
 const ActionsScript := preload("res://scripts/actions.gd")
 const RobotScript := preload("res://scripts/robot.gd")
 const Crew := preload("res://scripts/crew.gd")
@@ -52,6 +54,7 @@ var hud: CanvasLayer
 var charscreen: CanvasLayer
 var alien_spawn_cd := 25.0
 var social: Node
+var dialog: Node
 var actions: Node
 var prop_nodes: Array = []
 var ambient: CanvasModulate
@@ -163,6 +166,11 @@ func _ready() -> void:
 	social = SocialScript.new()
 	add_child(social)
 	social.setup(self, actions, world)
+	dialog = DialogScript.new()
+	dialog.main = self
+	add_child(dialog)
+	social.dialog = dialog
+	Game.crew_changed.connect(_on_crew_changed)
 	if Game.resumed:
 		_restore_world(Game.loaded_world)
 
@@ -186,6 +194,8 @@ func _intro() -> void:
 			Game.say("Crew-Bericht: %s (%s) – %s." % [r[0], r[1], c["injury"]])
 			await get_tree().create_timer(5.0).timeout
 	Game.say("Es wird dunkel. Die Lampe hilft beim Sehen. Und beim Gesehenwerden.")
+	await get_tree().create_timer(4.0).timeout
+	social.story("intro", Story.intro())
 
 
 # ------------------------------------------------------------------ world
@@ -327,6 +337,25 @@ func _on_died(reason: String) -> void:
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
+# ------------------------------------------------------------------ story hooks
+var mourned := {}
+
+
+func _on_crew_changed() -> void:
+	for c in Game.crew:
+		if not c["alive"] and not mourned.has(c["idx"]) and c["injury"] != "beim Absturz gestorben":
+			mourned[c["idx"]] = true
+			var cast: Dictionary = social.pick_cast(int(c["idx"]))
+			if cast.has("A"):
+				cast["B"] = int(c["idx"])
+				social.story("death_%d" % c["idx"], Story.crew_death(), cast)
+
+
+func on_siege(label: String) -> void:
+	if inside_hull(player.global_position):
+		social.story("siege_%d" % Game.day, Story.siege(label))
+
+
 # ------------------------------------------------------------------ saving
 var save_t := 60.0
 
@@ -449,9 +478,13 @@ func _update_cycle(delta: float) -> void:
 	if night and not was_night:
 		Game.say("Die Nacht kommt. Hier nimmt sie ihren Job ernst.")
 		Game.set_fast(false)
+		if inside_hull(player.global_position) and not freeze_time:
+			social.story("first_night", Story.first_night())
 	elif was_night and not night:
 		Game.say("Morgen. Du lebst noch. Statistisch gesehen überraschend.")
 		save_now()
+		if not freeze_time:
+			social.story("morning_%d" % Game.day, Story.morning())
 	was_night = night
 
 
@@ -542,6 +575,8 @@ func _run_shots() -> void:
 		["21_crew_beziehungen", 0.70, true, Vector2(1000, 652), Vector2.RIGHT, "crew_tab"],
 		["23_daemmerung_alien_angriff", 0.45, false, Vector2(975, 800), Vector2.LEFT, "alien_attack"],
 		["24_tag_alien_lauert", 0.30, false, Vector2(975, 800), Vector2.RIGHT, "alien_idle"],
+		["25_dialog_story", 0.36, false, Vector2(1000, 652), Vector2.RIGHT, "dialog_line"],
+		["26_dialog_antworten", 0.36, false, Vector2(1000, 652), Vector2.RIGHT, "dialog_choice"],
 		["13b_baum_faellen", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "fell"],
 		["13c_baum_gefaellt", 0.20, false, Vector2(0, 0), Vector2.RIGHT, "felled"],
 		["14_nacht_neon_dschungel", 0.70, false, Vector2(1150, 790), Vector2.DOWN, ""],
@@ -557,9 +592,25 @@ func _run_shots() -> void:
 		player.snap_facing(s[4])
 		player.set_lamp(s[2])
 		charscreen.visible = false
+		if dialog:
+			dialog.visible = false
+			dialog.choosing = false
 		for a in get_tree().get_nodes_in_group("aliens"):
 			a.queue_free()
 		match extra:
+			"dialog_line", "dialog_choice":
+				dialog.visible = false
+				dialog.played = {}
+				social.story("intro", Story.intro())
+				if extra == "dialog_line":
+					dialog._process(0.0)
+					dialog.line_t = 0.0
+					dialog._process(0.0)
+					dialog.line_t = 99.0
+				else:
+					dialog.queue = []
+					dialog.line_t = 0.0
+					dialog._process(0.0)
 			"crew_tab":
 				charscreen.visible = true
 				charscreen.show_tab(1)
