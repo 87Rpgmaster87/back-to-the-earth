@@ -12,7 +12,7 @@ extends Node2D
 const RX := 11.0
 const RY := 4.6
 const W := 2.0
-const SPAN := 80.0          # degrees per segment, 10° gaps
+const SPAN := 70.0          # degrees per segment, 20° gaps (front/back gaps keep the feet clear)
 const STEPS := 14
 const LOW := 25.0
 const CRIT := 10.0
@@ -39,6 +39,7 @@ var player: Node2D
 
 func _ready() -> void:
 	light_mask = 0
+	z_index = 1       # above undergrowth, so ferns never swallow it
 	position = Vector2(0, -1)
 	glow = Node2D.new()
 	glow.light_mask = 0
@@ -173,11 +174,11 @@ func _draw() -> void:
 	var disc := PackedVector2Array()
 	for i in 32:
 		disc.append(pt(i * 360.0 / 32.0, 2.0))
-	draw_colored_polygon(disc, Color(0, 0, 0, 0.28 * a))
+	draw_colored_polygon(disc, Color(0, 0, 0, 0.28 * a))   # shadow: no compensation
 	for s in SEGS:
 		var c: float = s[1]
 		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, Color(0.02, 0.03, 0.03, 0.85 * a), W + 2.0)
-		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, Color(Color(s[2]).darkened(0.72), 0.9 * a), W)
+		_arc(self, c - SPAN * 0.5, c + SPAN * 0.5, _comp(Color(Color(s[2]).darkened(0.72), 0.9 * a)), W)
 	for s in SEGS:
 		var k: String = s[0]
 		var r := _range(s)
@@ -185,13 +186,14 @@ func _draw() -> void:
 		col.a = a
 		if flash.has(k):
 			col = col.lerp(Color(1, 1, 1, a), 0.7)
+		col = _comp(col)
 		if value(k) * 100.0 < CRIT:
 			_frayed(r, col)
 		else:
 			_arc(self, r.x, r.y, col, W)
 	for sp in sparks:
 		var p := pt(float(sp["a0"]) + float(sp["d"]) * float(sp["t"]))
-		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(Color(sp["col"]).lightened(0.4), a))
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), _comp(Color(Color(sp["col"]).lightened(0.4), a)))
 
 
 ## Critical: broken dashes whose gaps jump around -> the value is "falling apart".
@@ -216,6 +218,15 @@ func _draw_glow() -> void:
 		var col: Color = Color(seg[2]) * (0.6 * _level(seg[0]) * s)
 		col.a = 1.0
 		_arc(glow, r.x, r.y, col, W)
+
+
+## CanvasModulate darkens the world at night; divide it out so the display
+## keeps its own colour (it is a light source on the suit, not a prop).
+func _comp(c: Color) -> Color:
+	for n in get_tree().get_nodes_in_group("canvas_modulate"):
+		var m: Color = n.color
+		return Color(c.r / maxf(m.r, 0.06), c.g / maxf(m.g, 0.06), c.b / maxf(m.b, 0.06), c.a)
+	return c
 
 
 func _ambient_brightness() -> float:

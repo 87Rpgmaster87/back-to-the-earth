@@ -16,7 +16,7 @@ enum State { HIDDEN, REFILL, DRAIN, LOW, CRITICAL }
 const LOW := 30.0
 const CRIT := 12.0
 const HYST := 2.0
-const BAR_H := 18.0
+const BAR_H := 13.0
 const BAR_W := 2.0
 const BASE_ZOOM := 2.0
 
@@ -112,7 +112,7 @@ func _place() -> void:
 	var head_y := -30.0
 	if player and player.hide_mode == "tree" and player.is_hidden:
 		head_y = -48.0
-	position = Vector2(9.0, head_y + 1.0)
+	position = Vector2(7.0, head_y)
 
 
 func _fill_rect() -> Rect2:
@@ -124,23 +124,23 @@ func _draw() -> void:
 	if alpha <= 0.01:
 		return
 	var a := alpha
-	draw_rect(Rect2(-1.0, -1.0, BAR_W + 2.0, BAR_H + 2.0), Color(FRAME, FRAME.a * a))
-	draw_rect(Rect2(0.0, 0.0, BAR_W, BAR_H), Color(BLUE_DIM, 0.85 * a))
+	draw_rect(Rect2(-1.0, -1.0, BAR_W + 2.0, BAR_H + 2.0), _comp(Color(FRAME, FRAME.a * a)))
+	draw_rect(Rect2(0.0, 0.0, BAR_W, BAR_H), _comp(Color(BLUE_DIM, 0.85 * a)))
 	var r := _fill_rect()
 	if r.size.y > 0.0:
-		draw_rect(r, Color(BLUE * (0.55 + 0.45 * flicker), a))
+		draw_rect(r, _comp(Color(BLUE * (0.55 + 0.45 * flicker), a)))
 		# meniscus: bright 1px top edge
-		draw_rect(Rect2(r.position.x, r.position.y, BAR_W, 1.0), Color(0.8, 0.93, 1.0, a * flicker))
+		draw_rect(Rect2(r.position.x, r.position.y, BAR_W, 1.0), _comp(Color(0.8, 0.93, 1.0, a * flicker)))
 	# tick marks at LOW / CRIT
 	for lvl: float in [LOW, CRIT]:
 		var y := BAR_H * (1.0 - lvl / 100.0)
-		draw_rect(Rect2(BAR_W, y, 1.0, 1.0), Color(0.75, 0.85, 1.0, 0.6 * a))
+		draw_rect(Rect2(BAR_W, y, 1.0, 1.0), _comp(Color(0.75, 0.85, 1.0, 0.6 * a)))
 	if state == State.REFILL:
 		var sy := BAR_H - fmod(t * 14.0, BAR_H)
 		if sy > r.position.y:
-			draw_rect(Rect2(0.0, sy, BAR_W, 1.0), Color(0.9, 0.97, 1.0, 0.8 * a))
+			draw_rect(Rect2(0.0, sy, BAR_W, 1.0), _comp(Color(0.9, 0.97, 1.0, 0.8 * a)))
 	for d in drops:
-		draw_rect(Rect2(0.5, d, 1.0, 1.0), Color(0.6, 0.82, 1.0, 0.7 * a))
+		draw_rect(Rect2(0.5, d, 1.0, 1.0), _comp(Color(0.6, 0.82, 1.0, 0.7 * a)))
 
 
 func _draw_glow() -> void:
@@ -153,6 +153,15 @@ func _draw_glow() -> void:
 	var r := _fill_rect()
 	glow.draw_rect(r, Color(BLUE * 0.7, 1.0) * s)
 	glow.draw_rect(r.grow_individual(1.0, 0.0, 1.0, 0.0), Color(BLUE * 0.18, 1.0) * s)
+
+
+## CanvasModulate darkens the world at night; divide it out so the display
+## keeps its own colour (it is a light source on the suit, not a prop).
+func _comp(c: Color) -> Color:
+	for n in get_tree().get_nodes_in_group("canvas_modulate"):
+		var m: Color = n.color
+		return Color(c.r / maxf(m.r, 0.06), c.g / maxf(m.g, 0.06), c.b / maxf(m.b, 0.06), c.a)
+	return c
 
 
 func _ambient_brightness() -> float:
