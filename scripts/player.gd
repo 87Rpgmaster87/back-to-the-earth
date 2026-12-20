@@ -76,7 +76,7 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	camera.position = Vector2(0, -14)
-	camera.zoom = Vector2(1.5, 1.5)
+	camera.zoom = Vector2(2.0, 2.0)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	add_child(camera)

@@ -22,6 +22,12 @@ var scroll: ScrollContainer
 var slot_labels: Array[Label] = []
 var count_label: Label
 var go_btn: Button
+var drag_y := 0.0
+var dragging := false
+var drag_index := -1
+var swallow_click := false
+var rotate_hint: Control
+var asked_full := false
 
 
 func _ready() -> void:
@@ -36,8 +42,64 @@ func _ready() -> void:
 	add_child(crew_box)
 	_build_title()
 	_build_crew()
+	_build_rotate_hint()
+	if OS.has_feature("web"):
+		# once fullscreen, keep the phone in landscape
+		JavaScriptBridge.eval("document.addEventListener('fullscreenchange',function(){if(document.fullscreenElement&&screen.orientation&&screen.orientation.lock){screen.orientation.lock('landscape').catch(function(){});}});", true)
+	get_viewport().size_changed.connect(_check_portrait)
+	_check_portrait()
 	if "--shots" in OS.get_cmdline_user_args():
 		_run_shots()
+
+
+# ------------------------------------------------------------------ phone handling
+func _build_rotate_hint() -> void:
+	rotate_hint = ColorRect.new()
+	(rotate_hint as ColorRect).color = Color(0.05, 0.045, 0.04, 0.97)
+	rotate_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(rotate_hint)
+	var l := _label(rotate_hint, "Bitte das Handy quer drehen.\n\nTippen startet Vollbild.", 16, TEXT_COL)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _check_portrait() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	rotate_hint.visible = vp.y > vp.x
+
+
+func _input(event: InputEvent) -> void:
+	# first tap on the phone: fullscreen (the browser only allows it on a tap)
+	if OS.has_feature("web") and not asked_full and event is InputEventScreenTouch and event.pressed:
+		asked_full = true
+		if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	# finger-drag scrolling of the crew list (buttons would eat the drag otherwise)
+	if not crew_box.visible:
+		return
+	var rect := Rect2(scroll.global_position, scroll.size)
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed and rect.has_point(t.position) and drag_index == -1:
+			drag_index = t.index
+			drag_y = 0.0
+			dragging = false
+			swallow_click = false
+		elif not t.pressed and t.index == drag_index:
+			drag_index = -1
+			swallow_click = dragging
+			dragging = false
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if d.index == drag_index:
+			drag_y += d.relative.y
+			if absf(drag_y) > 8.0:
+				dragging = true
+			if dragging:
+				scroll.scroll_vertical = int(scroll.scroll_vertical - d.relative.y)
+				get_viewport().set_input_as_handled()
 
 
 # ------------------------------------------------------------------ helpers
@@ -242,6 +304,9 @@ func _build_crew() -> void:
 
 
 func _toggle(i: int) -> void:
+	if swallow_click:
+		swallow_click = false
+		return
 	if i in chosen:
 		chosen.erase(i)
 	elif chosen.size() < PICK:

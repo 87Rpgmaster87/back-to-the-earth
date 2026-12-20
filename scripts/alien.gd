@@ -99,6 +99,7 @@ func _think() -> void:
 		lost_t = 0.0
 		if state != "hunt":
 			if not saw_player:
+				Game.set_fast(false)
 				Game.say("Er hat dich gesehen. Lauf.")
 				Game.moral = maxi(Game.moral - 6, 0)
 				Game.stats_changed.emit()
@@ -296,6 +297,7 @@ func _start_siege(id: String) -> void:
 	velocity = Vector2.ZERO
 	if not Game.barricade_hp.has(id):
 		Game.barricade_hp[id] = ENTRANCES[id]["hp"]
+	Game.set_fast(false)
 	Game.say("Etwas kratzt an der %s." % ENTRANCES[id]["label"])
 
 
