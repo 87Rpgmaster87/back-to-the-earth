@@ -24,6 +24,9 @@ var health_label: Label
 var tools_label: Label
 var btn_bag: Button
 var surv_label: Label
+var bars := {}
+var bleed_label: Label
+const BAR_DEFS := [["health", "Leben", Color(0.72, 0.3, 0.26)], ["hunger", "Hunger", Color(0.66, 0.56, 0.3)], ["thirst", "Durst", Color(0.33, 0.52, 0.66)], ["oxygen", "O2", Color(0.38, 0.62, 0.58)], ["moral", "Moral", Color(0.55, 0.47, 0.7)]]
 signal inventory_pressed
 var camera: Camera2D
 var touches := {}
@@ -154,6 +157,22 @@ func _ready() -> void:
 	_on_health(Game.health)
 	Game.health_changed.connect(_on_health)
 	surv_label = _label(11, TEXT_COL)
+	surv_label.visible = false
+	health_label.visible = false
+	for d in BAR_DEFS:
+		var l := _label(9, TEXT_COL)
+		l.text = d[1]
+		var bg := ColorRect.new()
+		bg.color = Color(0, 0, 0, 0.55)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(bg)
+		var fill := ColorRect.new()
+		fill.color = d[2]
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.add_child(fill)
+		bars[d[0]] = [l, bg, fill]
+	bleed_label = _label(9, Color("d0503e"))
+	bleed_label.text = "blutet"
 	_on_stats()
 	Game.stats_changed.connect(_on_stats)
 	death_panel = ColorRect.new()
@@ -223,12 +242,22 @@ func _layout() -> void:
 	prompt_label.position = Vector2(vp.x - 334, vp.y - 88)
 	prompt_label.size = Vector2(240, 16)
 	bar_bg.position = Vector2(vp.x - 150, vp.y - 70)
-	scrap_label.position = Vector2(10, 42)
+	var by := 42.0
+	for d in BAR_DEFS:
+		if bars.has(d[0]):
+			var b: Array = bars[d[0]]
+			(b[0] as Label).position = Vector2(10, by - 2)
+			(b[1] as ColorRect).position = Vector2(48, by + 3)
+			(b[1] as ColorRect).size = Vector2(72, 7)
+		by += 13.0
+	if bleed_label:
+		bleed_label.position = Vector2(124, 40)
+	scrap_label.position = Vector2(10, 42 + 13 * 5 + 2)
 	health_label.position = Vector2(10, 59)
 	if hurt_vignette:
 		hurt_vignette.position = Vector2.ZERO
 		hurt_vignette.size = vp
-	tools_label.position = Vector2(10, 76)
+	tools_label.position = Vector2(10, 42 + 13 * 5 + 18)
 	if surv_label:
 		surv_label.position = Vector2(10, 93)
 	if btn_fast:
@@ -238,7 +267,7 @@ func _layout() -> void:
 		rotate_hint.size = vp
 		rotate_hint.visible = vp.y > vp.x
 	if btn_bag:
-		btn_bag.position = Vector2(10, 114)
+		btn_bag.position = Vector2(10, 42 + 13 * 5 + 38)
 		btn_bag.size = Vector2(76, 22)
 	btn_fell.position = Vector2(vp.x - 128, vp.y - 128)
 	fell_label.position = Vector2(vp.x - 380, vp.y - 116)
@@ -355,10 +384,23 @@ func _on_lamp(on: bool) -> void:
 
 
 func _on_stats() -> void:
+	_update_bars()
 	surv_label.text = "Hunger %d · Durst %d · O2 %d" % [int(Game.hunger), int(Game.thirst), int(Game.oxygen)]
 	var low := minf(Game.hunger, minf(Game.thirst, Game.oxygen)) < 25.0
 	surv_label.add_theme_color_override("font_color", WARN_COL if low else TEXT_COL)
 	surv_label.modulate.a = 1.0 if low else 0.8
+
+
+func _update_bars() -> void:
+	if bars.is_empty():
+		return
+	var vals := {"health": Game.health, "hunger": Game.hunger, "thirst": Game.thirst, "oxygen": Game.oxygen, "moral": Game.moral}
+	for k in vals:
+		var v: float = clampf(float(vals[k]) / 100.0, 0.0, 1.0)
+		var b: Array = bars[k]
+		(b[2] as ColorRect).size = Vector2(72.0 * v, 7)
+		(b[0] as Label).add_theme_color_override("font_color", WARN_COL if v < 0.25 else TEXT_COL)
+	bleed_label.visible = Game.bleeding
 
 
 func _on_tools() -> void:
@@ -376,6 +418,7 @@ func _on_health(hp: int) -> void:
 	if hp < last_hp and hurt_vignette:
 		flash_hurt(clampf((last_hp - hp) / 40.0, 0.5, 1.0))
 	last_hp = hp
+	_update_bars()
 	health_label.text = "Gesundheit: %d" % hp + ("  · blutet" if Game.bleeding else "")
 	health_label.add_theme_color_override("font_color", WARN_COL if hp < 40 else TEXT_COL)
 
